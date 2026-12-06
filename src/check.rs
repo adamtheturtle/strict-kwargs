@@ -17596,7 +17596,16 @@ registry['k'](1, 2)
         let diagnostic = |path: &PathBuf, line| {
             Diagnostic::too_many_positional(path.clone(), line, 1, "f".to_owned(), 1, 0)
         };
+        let definition = Diagnostic {
+            path: scanned.clone(),
+            line: 3,
+            column: 1,
+            kind: DiagnosticKind::AmbiguousParameters {
+                names: vec!["value".to_owned()],
+            },
+        };
         let mut diagnostics = vec![
+            definition.clone(),
             diagnostic(&scanned, 3),
             diagnostic(&scanned, 4),
             diagnostic(&scanned, 5),
@@ -17610,6 +17619,7 @@ registry['k'](1, 2)
         assert_eq!(
             diagnostics,
             vec![
+                definition,
                 diagnostic(&scanned, 4),
                 diagnostic(&cached, 3),
                 Diagnostic::unused_noqa(scanned, 9, 10),
