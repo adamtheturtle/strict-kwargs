@@ -145,7 +145,7 @@ jobs:
             local stdout="$LOG_DIR/$name.stdout.diff"
             local stderr="$LOG_DIR/$name.stderr.log"
             local command_file="$LOG_DIR/$name.command.txt"
-            local -a cmd=(strict-kwargs fix --diff)
+            local -a cmd=(strict-kwargs check --diff)
 
             if [ -n "$python_env" ]; then
               cmd+=(--python "$python_env")
@@ -189,11 +189,11 @@ jobs:
 
             local would_fix
             local declined_summary
-            would_fix="$(grep -E '^strict-kwargs: would fix ' "$stderr" || true)"
+            would_fix="$(grep -E '^Would fix [0-9]+ errors?\.$' "$stderr" || true)"
             if [ -z "$would_fix" ]; then
-              would_fix="strict-kwargs: would fix 0 calls in 0 files"
+              would_fix="none"
             fi
-            declined_summary="$(grep -E '^strict-kwargs: declined ' "$stderr" || true)"
+            declined_summary="$(grep -E '^[0-9]+ errors? would remain\.$' "$stderr" || true)"
             if [ -z "$declined_summary" ]; then
               declined_summary="none"
             fi
@@ -211,7 +211,8 @@ jobs:
             failure_matches="$(grep -En \
               "refusing to write|would not parse|panicked at|thread '.*' panicked" \
               "$stderr" || true)"
-            if [ "$status" -ne 0 ] || [ -n "$failure_matches" ]; then
+            # Exit 1 means the preview completed with findings it could not fix.
+            if [ "$status" -gt 1 ] || [ -n "$failure_matches" ]; then
               echo "::error title=$name dry run failed::strict-kwargs exited $status"
               if [ -n "$failure_matches" ]; then
                 printf 'Failure-pattern matches:\n%s\n' "$failure_matches"
