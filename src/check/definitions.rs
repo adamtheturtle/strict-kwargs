@@ -1,3 +1,5 @@
+//! Check written signatures independently of call resolution.
+
 use std::path::Path;
 
 use ruff_python_ast::visitor::{walk_expr, walk_stmt, Visitor};
@@ -69,9 +71,9 @@ struct DefinitionChecker<'a> {
 
 impl<'a> DefinitionChecker<'a> {
     fn bind(&mut self, local: &'a str, binding: Binding) {
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.bindings.insert(local, binding);
-        }
+        #[allow(clippy::expect_used, reason = "the module scope is never popped")]
+        let scope = self.scopes.last_mut().expect("definition scope");
+        scope.bindings.insert(local, binding);
     }
 
     fn decorator_binding(&self, expr: &Expr) -> Binding {
@@ -272,11 +274,9 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
             Expr::Lambda(lambda) => {
                 if let Some(parameters) = &lambda.parameters {
                     self.check_parameters(lambda.start(), parameters, 0);
-                }
-                // A lambda body cannot rebind names in its enclosing scope.
-                if let Some(parameters) = &lambda.parameters {
                     self.visit_parameters(parameters);
                 }
+                // A lambda body cannot rebind names in its enclosing scope.
                 self.scopes.push(Scope::default());
                 self.visit_expr(&lambda.body);
                 self.scopes.pop();

@@ -1788,3 +1788,66 @@ error_on_unused_noqa = true
     );
     assert!(stdout(&fixed).contains("1 fixed, 1 remaining"));
 }
+
+#[test]
+fn explicit_parameter_kinds_resolves_decorators_in_their_lexical_scope() {
+    let project = Project::new().write(
+        "main.py",
+        r"import builtins as b
+import functools
+from functools import wraps
+from typing import override
+from .local import other
+
+def wrap[T](func: T, /) -> T:
+    return func
+
+def outer():
+    from typing_extensions import override as implements
+
+    @wrap
+    class Container[T](object):
+        override = wrap
+
+        class Nested:
+            @override
+            def external(self, value):
+                pass
+
+            @implements
+            def another_external(self, value):
+                pass
+
+            @b.staticmethod
+            def convert(value):
+                pass
+
+            @b.staticmethod
+            def __new__(cls, value):
+                pass
+
+            @functools.cache
+            def cached(self, value):
+                pass
+
+            @other()
+            def decorated(self, value):
+                pass
+
+            def __private(self, value):
+                pass
+
+            fallback = lambda: None
+",
+    );
+    let checked = project.run(&["check", "--require-explicit-parameter-kinds"]);
+    assert_eq!(code(&checked), 1, "{}", stderr(&checked));
+    let printed = stdout(&checked);
+    for line in [27, 31, 35, 39, 42] {
+        assert!(
+            printed.contains(&format!("main.py:{line}:17: KW003")),
+            "{printed}"
+        );
+    }
+    assert!(printed.contains("Found 5 errors."), "{printed}");
+}

@@ -973,6 +973,10 @@ mod tests {
 
     #[test]
     fn declined_fix_reason_counts_are_ordered_and_labeled() {
+        assert_eq!(
+            DeclinedFixReason::DefinitionParameterKinds.label(),
+            "parameter kinds require a signature edit"
+        );
         let reasons = [
             DeclinedFixReason::UnsupportedSignatureShape,
             DeclinedFixReason::UnresolvedOverload,
