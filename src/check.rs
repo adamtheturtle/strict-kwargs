@@ -39,6 +39,7 @@ use crate::ty_resolver::{
     TySession,
 };
 
+mod definitions;
 mod file_selection;
 mod fix_runner;
 
@@ -740,8 +741,7 @@ fn check_paths_impl(
     diagnostics.par_sort_by(|left, right| {
         left.path
             .cmp(&right.path)
-            .then(left.line.cmp(&right.line))
-            .then(left.column.cmp(&right.column))
+            .then_with(|| left.position_order().cmp(&right.position_order()))
     });
     Ok(diagnostics)
 }
@@ -822,6 +822,24 @@ fn scan_file(
         );
         for stmt in parsed.suite() {
             checker.visit_stmt(stmt);
+        }
+        if config.require_explicit_parameter_kinds && purpose == ScanPurpose::Judge {
+            let findings = definitions::check_definitions(
+                parsed.suite(),
+                path,
+                &checker.module_name,
+                source_text,
+                &checker.noqa,
+                &config.ignore_definitions,
+                !checker.suppress_noqa,
+            );
+            if plan_fixes {
+                checker.declined_fix_reasons.extend(std::iter::repeat_n(
+                    DeclinedFixReason::DefinitionParameterKinds,
+                    findings.len(),
+                ));
+            }
+            checker.diagnostics.extend(findings);
         }
         let (pending_groups, balancing_hover_requests) = checker.take_pending_hover_groups();
         // Suppression is deferred (and so must be applied later) exactly when
@@ -939,6 +957,9 @@ fn apply_unused_noqa(diagnostics: &mut Vec<Diagnostic>, files: &[(PathBuf, FileN
     // Keyed by the paths owned by `files`, so the borrow outlives the retain.
     let mut used: FxHashMap<&Path, FxHashSet<usize>> = FxHashMap::default();
     diagnostics.retain(|diagnostic| {
+        if diagnostic.code() != Diagnostic::CODE {
+            return true;
+        }
         let Some((path, noqa)) = by_path.get_key_value(diagnostic.path.as_path()) else {
             return true;
         };

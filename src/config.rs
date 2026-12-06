@@ -75,13 +75,18 @@ pub struct Config {
     /// were synthesized from class fields.
     #[serde(default)]
     pub fix_synthesized_constructors: bool,
-    /// Report a `KW002` error for every `# noqa: KW001` directive that
-    /// suppressed nothing.
+    /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
     ///
     /// This changes which diagnostics are found, so it takes part in cache
     /// fingerprints.
     #[serde(default)]
     pub error_on_unused_noqa: bool,
+    /// Require ordinary parameters in project definitions to use `*` or `/`.
+    #[serde(default)]
+    pub require_explicit_parameter_kinds: bool,
+    /// Fully-qualified definitions exempt from the parameter-kind rule.
+    #[serde(default)]
+    pub(super) ignore_definitions: Vec<String>,
     /// Diagnostic output format for `strict-kwargs check`.
     ///
     /// This affects how diagnostics are reported, not which diagnostics are

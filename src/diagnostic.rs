@@ -1,4 +1,4 @@
-//! Diagnostic reported for a call site.
+//! Diagnostics reported by strict-kwargs.
 
 use std::path::PathBuf;
 
@@ -16,6 +16,13 @@ pub enum DiagnosticKind {
     },
     /// `KW002`: a `# noqa: KW001` directive that suppressed nothing.
     UnusedNoqa,
+    /// `KW002`: a `# noqa: KW003` directive that suppressed nothing.
+    UnusedDefinitionNoqa,
+    /// `KW003`: a signature with positional-or-keyword parameters.
+    AmbiguousParameters {
+        /// Names of the parameters that need an explicit kind.
+        names: Vec<String>,
+    },
 }
 
 /// A reported finding at a source position.
@@ -35,7 +42,9 @@ impl Diagnostic {
     /// Rule code for too many positional arguments.
     pub(super) const CODE: &'static str = "KW001";
 
-    /// Rule code for an unused `# noqa: KW001` directive.
+    /// Rule code for ambiguous parameter kinds in a definition.
+    pub(super) const DEFINITION_CODE: &'static str = "KW003";
+
     const UNUSED_NOQA_CODE: &'static str = "KW002";
 
     /// A `KW001` diagnostic for a call that passes too many positionals.
@@ -76,8 +85,22 @@ impl Diagnostic {
     pub const fn code(&self) -> &'static str {
         match self.kind {
             DiagnosticKind::TooManyPositional { .. } => Self::CODE,
-            DiagnosticKind::UnusedNoqa => Self::UNUSED_NOQA_CODE,
+            DiagnosticKind::UnusedNoqa | DiagnosticKind::UnusedDefinitionNoqa => {
+                Self::UNUSED_NOQA_CODE
+            }
+            DiagnosticKind::AmbiguousParameters { .. } => Self::DEFINITION_CODE,
         }
+    }
+
+    /// Stable source ordering, including when a single comment names both rules.
+    pub(super) const fn position_order(&self) -> (usize, usize, u8) {
+        let rule = match self.kind {
+            DiagnosticKind::TooManyPositional { .. } => 1,
+            DiagnosticKind::UnusedNoqa => 2,
+            DiagnosticKind::UnusedDefinitionNoqa => 3,
+            DiagnosticKind::AmbiguousParameters { .. } => 4,
+        };
+        (self.line, self.column, rule)
     }
 
     /// Fully-qualified name of the called function, for the rules that name
@@ -86,7 +109,9 @@ impl Diagnostic {
     pub fn callee(&self) -> Option<&str> {
         match &self.kind {
             DiagnosticKind::TooManyPositional { callee, .. } => Some(callee),
-            DiagnosticKind::UnusedNoqa => None,
+            DiagnosticKind::UnusedNoqa
+            | DiagnosticKind::UnusedDefinitionNoqa
+            | DiagnosticKind::AmbiguousParameters { .. } => None,
         }
     }
 
@@ -105,6 +130,16 @@ impl Diagnostic {
             DiagnosticKind::UnusedNoqa => {
                 format!("Unused `noqa` directive (unused: `{}`)", Self::CODE)
             }
+            DiagnosticKind::UnusedDefinitionNoqa => {
+                format!(
+                    "Unused `noqa` directive (unused: `{}`)",
+                    Self::DEFINITION_CODE
+                )
+            }
+            DiagnosticKind::AmbiguousParameters { names } => format!(
+                "Make parameters keyword-only (*) or positional-only (/): {}",
+                names.join(", ")
+            ),
         }
     }
 

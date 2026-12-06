@@ -141,6 +141,38 @@ This is useful especially for builtins which can look strange with keyword argum
 
 For example, `str(object=1)` is not idiomatic.
 
+### Explicit parameter kinds (KW003)
+
+Enable `require_explicit_parameter_kinds = true` in `[tool.strict_kwargs]` or pass `strict-kwargs check --require-explicit-parameter-kinds`.
+`KW003` checks functions, methods, and lambdas in the files you check, even when they have no positional callers.
+
+```python
+def add(left, right):  # KW003 reports left and right
+    return left + right
+
+
+def guard(value, /):
+    return value
+
+
+def configure(*, timeout=30):
+    return timeout
+```
+
+The check accepts explicit positional-only parameters before `/`, keyword-only parameters after `*` or `*args`, and the variadic parameters `*args` and `**kwargs`.
+It skips the implicit instance or class receiver, methods decorated with `typing.override` or `typing_extensions.override`, and Python special methods other than `__init__`, `__new__`, and `__call__`.
+
+For a framework callback or another externally fixed signature, add its fully qualified name to `ignore_definitions` or put `# noqa: KW003` on the line where the definition starts.
+
+```toml
+[tool.strict_kwargs]
+require_explicit_parameter_kinds = true
+ignore_definitions = ["my_app.handlers.on_message"]
+```
+
+Changing a parameter kind can break callers.
+`--fix` and `--diff` count `KW003` as a remaining error and leave signatures untouched.
+
 ### Suppressing individual findings
 
 Add a Ruff-style `# noqa` comment to the line a diagnostic is reported on (the first line of the offending call) to suppress it:
@@ -166,14 +198,14 @@ func(  # noqa: KW001
 
 #### Finding `# noqa` comments that are no longer needed
 
-Set `error_on_unused_noqa = true` (or pass `--error-on-unused-noqa`) to report a `KW002` error for every `# noqa: KW001` directive that suppressed nothing:
+Set `error_on_unused_noqa = true` (or pass `--error-on-unused-noqa`) to report a `KW002` error when a directive lists an enabled rule it did not suppress.
 
 ```text
 main.py:3:12: KW002 Unused `noqa` directive (unused: `KW001`)
 ```
 
-Only directives that name `KW001` explicitly are reported.
-A bare `# noqa`, or one naming only other tools' codes, is left alone: `strict-kwargs` sees only its own rule, so it cannot tell whether such a directive is suppressing someone else's finding.
+This checks explicit `KW001` codes and also checks explicit `KW003` codes when the definition rule is enabled.
+Bare directives and codes from other tools are left alone.
 
 `KW002` errors count towards the exit code of `check`.
 They belong to checking rather than fixing: `--error-on-unused-noqa` cannot be combined with `--fix` or `--diff`, and those modes neither report nor remove unused directives even when the rule is enabled in `pyproject.toml`.
@@ -186,7 +218,7 @@ To keep `KW001` from being stripped when it shares a directive with a Ruff code 
 
 ```toml
 [tool.ruff.lint]
-external = ["KW001"]
+external = ["KW001", "KW003"]
 ```
 
 ### Source discovery
