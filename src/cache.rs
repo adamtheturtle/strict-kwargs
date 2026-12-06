@@ -400,6 +400,13 @@ const MANIFEST_NAME: &str = "diagnostics.json";
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Deserialize, Serialize)]
+struct CachedDefinition<K> {
+    line: usize,
+    column: usize,
+    kind: K,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 struct CacheEntry {
     diagnostics: Vec<CachedDiagnostic>,
     /// `(line, column)` of each `KW002` unused-directive diagnostic. Kept in
@@ -407,24 +414,70 @@ struct CacheEntry {
     /// and so a manifest written before `KW002` existed still loads.
     #[serde(default)]
     unused_noqa: Vec<(usize, usize)>,
+    /// Other opt-in diagnostics, with the path inherited from the entry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    definition_diagnostics: Vec<CachedDefinition<DiagnosticKind>>,
     semantic_fingerprint: Option<u64>,
 }
 
 impl CacheEntry {
     fn to_diagnostics(&self, path: &Path) -> Vec<Diagnostic> {
-        self.diagnostics
-            .iter()
-            .map(|diagnostic| diagnostic.to_diagnostic(path))
-            .chain(unused_noqa_diagnostics(path, &self.unused_noqa))
-            .collect()
+        collect_cached_diagnostics(
+            path,
+            self.diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.to_diagnostic(path)),
+            &self.unused_noqa,
+            self.definition_diagnostics.iter().cloned(),
+        )
     }
 
     fn into_diagnostics(self, path: &Path) -> Vec<Diagnostic> {
-        self.diagnostics
-            .into_iter()
-            .map(|diagnostic| diagnostic.into_diagnostic(path))
-            .chain(unused_noqa_diagnostics(path, &self.unused_noqa))
-            .collect()
+        collect_cached_diagnostics(
+            path,
+            self.diagnostics
+                .into_iter()
+                .map(|diagnostic| diagnostic.into_diagnostic(path)),
+            &self.unused_noqa,
+            self.definition_diagnostics.into_iter(),
+        )
+    }
+}
+
+fn collect_cached_diagnostics(
+    path: &Path,
+    calls: impl Iterator<Item = Diagnostic>,
+    unused_noqa: &[(usize, usize)],
+    definitions: impl ExactSizeIterator<Item = CachedDefinition<DiagnosticKind>>,
+) -> Vec<Diagnostic> {
+    let needs_sort = !unused_noqa.is_empty() || definitions.len() != 0;
+    let mut diagnostics: Vec<_> = calls
+        .chain(unused_noqa_diagnostics(path, unused_noqa))
+        .chain(definitions.map(|definition| Diagnostic {
+            path: path.to_path_buf(),
+            line: definition.line,
+            column: definition.column,
+            kind: definition.kind,
+        }))
+        .collect();
+    if needs_sort {
+        diagnostics.sort_by_key(Diagnostic::position_order);
+    }
+    diagnostics
+}
+
+const fn definition_diagnostic(
+    diagnostic: &Diagnostic,
+) -> Option<CachedDefinition<&DiagnosticKind>> {
+    match &diagnostic.kind {
+        DiagnosticKind::AmbiguousParameters { .. } | DiagnosticKind::UnusedDefinitionNoqa => {
+            Some(CachedDefinition {
+                line: diagnostic.line,
+                column: diagnostic.column,
+                kind: &diagnostic.kind,
+            })
+        }
+        DiagnosticKind::TooManyPositional { .. } | DiagnosticKind::UnusedNoqa => None,
     }
 }
 
@@ -507,7 +560,9 @@ impl<'a> BorrowedCachedDiagnostic<'a> {
                 *positional_count,
                 *max_positional,
             )),
-            DiagnosticKind::UnusedNoqa => None,
+            DiagnosticKind::UnusedNoqa
+            | DiagnosticKind::AmbiguousParameters { .. }
+            | DiagnosticKind::UnusedDefinitionNoqa => None,
         }
     }
 }
@@ -516,6 +571,8 @@ impl<'a> BorrowedCachedDiagnostic<'a> {
 struct BorrowedCacheEntry<'a> {
     diagnostics: Vec<BorrowedCachedDiagnostic<'a>>,
     unused_noqa: Vec<(usize, usize)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    definition_diagnostics: Vec<CachedDefinition<&'a DiagnosticKind>>,
     semantic_fingerprint: Option<u64>,
 }
 
@@ -745,6 +802,15 @@ impl DiagnosticCache {
                         .filter_map(CachedDiagnostic::from_diagnostic)
                         .collect(),
                     unused_noqa: unused_noqa_positions(&diagnostics),
+                    definition_diagnostics: diagnostics
+                        .iter()
+                        .filter_map(definition_diagnostic)
+                        .map(|definition| CachedDefinition {
+                            line: definition.line,
+                            column: definition.column,
+                            kind: definition.kind.clone(),
+                        })
+                        .collect(),
                     semantic_fingerprint,
                 };
                 (path, entry)
@@ -786,6 +852,11 @@ impl DiagnosticCache {
                         .filter_map(BorrowedCachedDiagnostic::from_diagnostic)
                         .collect(),
                     unused_noqa: unused_noqa_positions(diagnostics.iter().copied()),
+                    definition_diagnostics: diagnostics
+                        .iter()
+                        .copied()
+                        .filter_map(definition_diagnostic)
+                        .collect(),
                     semantic_fingerprint: *semantic_fingerprint,
                 };
                 serde_json::to_vec(&(path, entry))

@@ -69,16 +69,19 @@ pub enum DeclinedFixReason {
     /// The resolved signature or argument shape cannot be represented safely
     /// as a keyword rewrite.
     UnsupportedSignatureShape,
+    /// Changing a parameter kind changes which calls a signature accepts.
+    DefinitionParameterKinds,
 }
 
 impl DeclinedFixReason {
-    const ORDERED: [Self; 6] = [
+    const ORDERED: [Self; 7] = [
         Self::SynthesizedConstructor,
         Self::UnresolvedOverload,
         Self::AmbiguousTyHover,
         Self::TyDefinitionOnly,
         Self::UnsafeCallSiteUnpacking,
         Self::UnsupportedSignatureShape,
+        Self::DefinitionParameterKinds,
     ];
 
     /// Practical label shown in CLI output.
@@ -92,6 +95,7 @@ impl DeclinedFixReason {
             Self::TyDefinitionOnly => "ty/goto-definition-only resolution",
             Self::UnsafeCallSiteUnpacking => "unsafe call-site unpacking",
             Self::UnsupportedSignatureShape => "unsupported signature shape",
+            Self::DefinitionParameterKinds => "parameter kinds require a signature edit",
         }
     }
 }
@@ -969,6 +973,10 @@ mod tests {
 
     #[test]
     fn declined_fix_reason_counts_are_ordered_and_labeled() {
+        assert_eq!(
+            DeclinedFixReason::DefinitionParameterKinds.label(),
+            "parameter kinds require a signature edit"
+        );
         let reasons = [
             DeclinedFixReason::UnsupportedSignatureShape,
             DeclinedFixReason::UnresolvedOverload,

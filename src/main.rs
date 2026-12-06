@@ -85,8 +85,11 @@ struct CheckArgs {
     #[arg(long, value_name = "PATH")]
     python: Option<PathBuf>,
 
-    /// Report a `KW002` error for every `# noqa: KW001` that suppressed
-    /// nothing.
+    /// Require keyword-only or explicitly positional-only parameters (KW003).
+    #[arg(long)]
+    require_explicit_parameter_kinds: bool,
+
+    /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
     #[arg(long, conflicts_with_all = ["fix", "diff"])]
     error_on_unused_noqa: bool,
 }
@@ -207,6 +210,7 @@ fn run_check(args: CheckArgs) -> Result<ExitCode, CheckError> {
     let mut config = Config::load(&project_root)?;
     // The flag turns the rule on; it never turns a configured one off.
     config.error_on_unused_noqa |= args.error_on_unused_noqa;
+    config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
     let config = config;
     let output_format = args.output_format.unwrap_or(config.output_format);
     let python_env = resolve_python_env(args.python)?;
@@ -232,7 +236,7 @@ struct JsonDiagnostic<'a> {
     filename: String,
     location: JsonLocation,
     message: String,
-    /// Omitted for rules that name no callee (`KW002`).
+    /// Omitted for rules that name no callee.
     #[serde(skip_serializing_if = "Option::is_none")]
     callee: Option<&'a str>,
 }
@@ -475,7 +479,8 @@ fn diff_header_path(project_root: &std::path::Path, path: &std::path::Path) -> P
 fn run_check_fix(args: CheckArgs) -> Result<ExitCode, CheckError> {
     let args_fix_opt_ins = fix_opt_ins_from_args(&args);
     let project_root = project_root_for(args.project_root, &args.paths)?;
-    let config = Config::load(&project_root)?;
+    let mut config = Config::load(&project_root)?;
+    config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
     let fix_opt_ins = FixOptIns {
         synthesized_constructors: config.fix_synthesized_constructors
             || args_fix_opt_ins.synthesized_constructors,

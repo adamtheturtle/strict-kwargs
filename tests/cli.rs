@@ -1600,3 +1600,254 @@ fn help_flag_succeeds() {
     assert!(stdout(&output).contains("strict-kwargs"));
     assert!(Path::new(BIN).exists());
 }
+
+#[test]
+fn explicit_parameter_kinds_checks_written_signatures() {
+    let project = Project::new().write(
+        "main.py",
+        r"import typing as t
+from typing_extensions import override as implements
+from builtins import staticmethod as static
+
+def guard(value, /):
+    return value
+
+def keyword(*, value):
+    return value
+
+def variadic(*args, **kwargs):
+    pass
+
+def ambiguous(value, /, optional=0, *args, named=False, **kwargs):
+    pass
+
+ambiguous(1, optional=2)
+
+async def fetch(url):
+    pass
+
+def outer():
+    if False:
+        def inner(value):
+            pass
+    return lambda left, /, right: left + right
+
+class Handler:
+    def __init__(self, value):
+        pass
+
+    def __getitem__(self, key):
+        pass
+
+    def __call__(self, /, value):
+        pass
+
+    def handle(receiver, *, value):
+        pass
+
+    @classmethod
+    def from_value(receiver, value):
+        pass
+
+    @staticmethod
+    def validate(value):
+        pass
+
+    @static
+    def validate_alias(value):
+        pass
+
+    @implements
+    def external(self, value):
+        pass
+
+    @t.override
+    def inherited(self, value):
+        pass
+
+def override(function, /):
+    return function
+
+class Local:
+    @override
+    def helper(self, value):
+        pass
+",
+    );
+    let default = project.run(&["check"]);
+    assert_eq!(code(&default), 0, "{}", stdout(&default));
+    let checked = project.run(&[
+        "check",
+        "--require-explicit-parameter-kinds",
+        "--output-format",
+        "json",
+    ]);
+    assert_eq!(code(&checked), 1, "{}", stderr(&checked));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&checked.stdout).expect("JSON");
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(finding["code"], "KW003");
+            assert!(finding.get("callee").is_none());
+            (
+                finding["location"]["row"].as_u64().expect("row"),
+                finding["message"]
+                    .as_str()
+                    .expect("message")
+                    .split_once(": ")
+                    .expect("parameter names")
+                    .1,
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (14, "optional"),
+            (19, "url"),
+            (24, "value"),
+            (26, "right"),
+            (29, "value"),
+            (35, "value"),
+            (42, "value"),
+            (46, "value"),
+            (50, "value"),
+            (66, "value"),
+        ]
+    );
+}
+
+#[test]
+fn explicit_parameter_kinds_supports_exemptions_and_cached_diagnostics() {
+    let source = r"def callback(event):  # noqa: KW003
+    pass
+
+def exempt(value):
+    pass
+
+def f(a, b):  # noqa: KW001
+    pass
+
+f(1, 2)  # noqa: KW003
+
+def valid(value, /):  # noqa: KW001, KW003
+    pass
+";
+    let project = Project::new()
+        .write(
+            "pyproject.toml",
+            r#"[tool.strict_kwargs]
+require_explicit_parameter_kinds = true
+ignore_definitions = ["main.exempt"]
+error_on_unused_noqa = true
+"#,
+        )
+        .write("main.py", source);
+    let args = ["check", "--cache-dir", ".cache", "--output-format", "json"];
+    let cold = project.run(&args);
+    assert_eq!(code(&cold), 1, "{}", stderr(&cold));
+    assert!(project.path(".cache/diagnostics.json").is_file());
+    let warm = project.run(&args);
+    assert_eq!(code(&warm), 1, "{}", stderr(&warm));
+    assert_eq!(cold.stdout, warm.stdout);
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&cold.stdout).expect("JSON");
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding["location"]["row"].as_u64().expect("row"),
+                finding["code"].as_str().expect("code"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (7, "KW003"),
+            (7, "KW002"),
+            (10, "KW001"),
+            (10, "KW002"),
+            (12, "KW002"),
+            (12, "KW002")
+        ]
+    );
+    assert!(findings[4]["message"].as_str().unwrap().contains("KW001"));
+    assert!(findings[5]["message"].as_str().unwrap().contains("KW003"));
+
+    let diff = project.run(&["check", "--diff"]);
+    assert_eq!(code(&diff), 1);
+    assert!(stdout(&diff).contains("+f(a=1, b=2)"));
+    assert!(stderr(&diff).contains("1 error would remain."));
+    assert_eq!(project.read("main.py"), source);
+
+    let fixed = project.run(&["check", "--fix"]);
+    assert_eq!(code(&fixed), 1);
+    assert_eq!(
+        project.read("main.py"),
+        source.replace("f(1, 2)", "f(a=1, b=2)")
+    );
+    assert!(stdout(&fixed).contains("1 fixed, 1 remaining"));
+}
+
+#[test]
+fn explicit_parameter_kinds_resolves_decorators_in_their_lexical_scope() {
+    let project = Project::new().write(
+        "main.py",
+        r"import builtins as b
+import functools
+from functools import wraps
+from typing import override
+from .local import other
+
+def wrap[T](func: T, /) -> T:
+    return func
+
+def outer():
+    from typing_extensions import override as implements
+
+    @wrap
+    class Container[T](object):
+        override = wrap
+
+        class Nested:
+            @override
+            def external(self, value):
+                pass
+
+            @implements
+            def another_external(self, value):
+                pass
+
+            @b.staticmethod
+            def convert(value):
+                pass
+
+            @b.staticmethod
+            def __new__(cls, value):
+                pass
+
+            @functools.cache
+            def cached(self, value):
+                pass
+
+            @other()
+            def decorated(self, value):
+                pass
+
+            def __private(self, value):
+                pass
+
+            fallback = lambda: None
+",
+    );
+    let checked = project.run(&["check", "--require-explicit-parameter-kinds"]);
+    assert_eq!(code(&checked), 1, "{}", stderr(&checked));
+    let printed = stdout(&checked);
+    for line in [27, 31, 35, 39, 42] {
+        assert!(
+            printed.contains(&format!("main.py:{line}:17: KW003")),
+            "{printed}"
+        );
+    }
+    assert!(printed.contains("Found 5 errors."), "{printed}");
+}
