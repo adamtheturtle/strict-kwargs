@@ -96,10 +96,6 @@ const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Resolved `[tool.strict_kwargs]` configuration.
 #[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent on/off keys read straight from `[tool.strict_kwargs]`"
-)]
 pub struct Config {
     /// Required `strict-kwargs` version specifier for this project.
     #[serde(default)]
@@ -137,21 +133,9 @@ pub struct Config {
     /// were synthesized from class fields.
     #[serde(default)]
     pub fix_synthesized_constructors: bool,
-    /// Resolved list of rules to enable, overriding the default and per-rule flags.
+    /// Resolved list of rules to enable, overriding the default.
     #[serde(default, deserialize_with = "deserialize_selection")]
     pub select: Option<Vec<Rule>>,
-    /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
-    ///
-    /// This changes which diagnostics are found, so it takes part in cache
-    /// fingerprints.
-    #[serde(default)]
-    pub error_on_unused_noqa: bool,
-    /// Require ordinary parameters in project definitions to use `*` or `/`.
-    #[serde(default)]
-    pub require_explicit_parameter_kinds: bool,
-    /// Require generated dataclass initializer fields to be keyword-only.
-    #[serde(default)]
-    pub require_keyword_only_dataclasses: bool,
     /// Files and directories to check for KW003 and KW004, relative to the project root.
     #[serde(default)]
     pub(super) definition_paths: Vec<PathBuf>,
@@ -173,15 +157,9 @@ pub struct Config {
 
 impl Config {
     pub(super) fn rule_enabled(&self, rule: Rule) -> bool {
-        self.select.as_ref().map_or_else(
-            || match rule {
-                Rule::Kw001 => true,
-                Rule::Kw002 => self.error_on_unused_noqa,
-                Rule::Kw003 => self.require_explicit_parameter_kinds,
-                Rule::Kw004 => self.require_keyword_only_dataclasses,
-            },
-            |selected| selected.contains(&rule),
-        )
+        self.select
+            .as_ref()
+            .map_or(rule == Rule::Kw001, |selected| selected.contains(&rule))
     }
 
     /// Load configuration from `pyproject.toml` under `project_root`.
@@ -542,7 +520,7 @@ mod tests {
       cache_dir = ".strict-kwargs-cache"
       debug = true
       fix_synthesized_constructors = true
-      error_on_unused_noqa = true
+      select = ["KW001", "KW002"]
       output_format = "json"
       "#,
         )
@@ -573,11 +551,11 @@ mod tests {
         );
         assert!(config.debug);
         assert!(config.fix_synthesized_constructors);
-        assert!(config.error_on_unused_noqa);
+        assert_eq!(config.select, Some(vec![Rule::Kw001, Rule::Kw002]));
         // The rule changes which diagnostics are found, so it must reach the
         // cache fingerprint.
         assert!(
-            json.contains(r#""error_on_unused_noqa":true"#),
+            json.contains(r#""select":["KW001","KW002"]"#),
             "json: {json}"
         );
         assert_eq!(config.output_format, OutputFormat::Json);
