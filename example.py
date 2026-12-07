@@ -1,6 +1,6 @@
 """Example file demonstrating strict-kwargs.
 
-Run ``strict-kwargs example.py`` to see the flagged lines.
+Run ``strict-kwargs check --select KW001 example.py`` to see the flagged lines.
 """
 
 from typing import Any

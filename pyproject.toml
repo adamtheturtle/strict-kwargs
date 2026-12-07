@@ -60,7 +60,7 @@ ignore = [ ".gitkeep" ]
 type = [ { directory = "change", name = "Changes", showcontent = true }, { directory = "bugfix", name = "Changes", showcontent = true } ]
 
 [tool.strict_kwargs]
-ignore_names = []
+select = ["KW004"]
 
 [tool.no_defaults]
 private_only = true
