@@ -18,6 +18,13 @@ pub enum DiagnosticKind {
     UnusedNoqa,
     /// `KW002`: a `# noqa: KW003` directive that suppressed nothing.
     UnusedDefinitionNoqa,
+    /// `KW002`: a `# noqa: KW004` directive that suppressed nothing.
+    UnusedDataclassNoqa,
+    /// `KW004`: a generated dataclass initializer with positional fields.
+    PositionalDataclassFields {
+        /// Names of fields that can be passed positionally.
+        names: Vec<String>,
+    },
     /// `KW003`: a signature with positional-or-keyword parameters.
     AmbiguousParameters {
         /// Names of the parameters that need an explicit kind.
@@ -44,6 +51,9 @@ impl Diagnostic {
 
     /// Rule code for ambiguous parameter kinds in a definition.
     pub(super) const DEFINITION_CODE: &'static str = "KW003";
+
+    /// Rule code for positional fields in generated dataclass initializers.
+    pub(super) const DATACLASS_CODE: &'static str = "KW004";
 
     const UNUSED_NOQA_CODE: &'static str = "KW002";
 
@@ -85,9 +95,10 @@ impl Diagnostic {
     pub const fn code(&self) -> &'static str {
         match self.kind {
             DiagnosticKind::TooManyPositional { .. } => Self::CODE,
-            DiagnosticKind::UnusedNoqa | DiagnosticKind::UnusedDefinitionNoqa => {
-                Self::UNUSED_NOQA_CODE
-            }
+            DiagnosticKind::UnusedNoqa
+            | DiagnosticKind::UnusedDefinitionNoqa
+            | DiagnosticKind::UnusedDataclassNoqa => Self::UNUSED_NOQA_CODE,
+            DiagnosticKind::PositionalDataclassFields { .. } => Self::DATACLASS_CODE,
             DiagnosticKind::AmbiguousParameters { .. } => Self::DEFINITION_CODE,
         }
     }
@@ -99,6 +110,8 @@ impl Diagnostic {
             DiagnosticKind::UnusedNoqa => 2,
             DiagnosticKind::UnusedDefinitionNoqa => 3,
             DiagnosticKind::AmbiguousParameters { .. } => 4,
+            DiagnosticKind::UnusedDataclassNoqa => 5,
+            DiagnosticKind::PositionalDataclassFields { .. } => 6,
         };
         (self.line, self.column, rule)
     }
@@ -111,6 +124,8 @@ impl Diagnostic {
             DiagnosticKind::TooManyPositional { callee, .. } => Some(callee),
             DiagnosticKind::UnusedNoqa
             | DiagnosticKind::UnusedDefinitionNoqa
+            | DiagnosticKind::UnusedDataclassNoqa
+            | DiagnosticKind::PositionalDataclassFields { .. }
             | DiagnosticKind::AmbiguousParameters { .. } => None,
         }
     }
@@ -136,6 +151,16 @@ impl Diagnostic {
                     Self::DEFINITION_CODE
                 )
             }
+            DiagnosticKind::UnusedDataclassNoqa => {
+                format!(
+                    "Unused `noqa` directive (unused: `{}`)",
+                    Self::DATACLASS_CODE
+                )
+            }
+            DiagnosticKind::PositionalDataclassFields { names } => format!(
+                "Make dataclass initializer fields keyword-only: {}",
+                names.join(", ")
+            ),
             DiagnosticKind::AmbiguousParameters { names } => format!(
                 "Make parameters keyword-only (*) or positional-only (/): {}",
                 names.join(", ")

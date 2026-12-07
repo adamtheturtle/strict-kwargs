@@ -89,6 +89,10 @@ struct CheckArgs {
     #[arg(long)]
     require_explicit_parameter_kinds: bool,
 
+    /// Require keyword-only generated dataclass initializers (KW004).
+    #[arg(long)]
+    require_keyword_only_dataclasses: bool,
+
     /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
     #[arg(long, conflicts_with_all = ["fix", "diff"])]
     error_on_unused_noqa: bool,
@@ -211,6 +215,7 @@ fn run_check(args: CheckArgs) -> Result<ExitCode, CheckError> {
     // The flag turns the rule on; it never turns a configured one off.
     config.error_on_unused_noqa |= args.error_on_unused_noqa;
     config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
+    config.require_keyword_only_dataclasses |= args.require_keyword_only_dataclasses;
     let config = config;
     let output_format = args.output_format.unwrap_or(config.output_format);
     let python_env = resolve_python_env(args.python)?;
@@ -481,6 +486,7 @@ fn run_check_fix(args: CheckArgs) -> Result<ExitCode, CheckError> {
     let project_root = project_root_for(args.project_root, &args.paths)?;
     let mut config = Config::load(&project_root)?;
     config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
+    config.require_keyword_only_dataclasses |= args.require_keyword_only_dataclasses;
     let fix_opt_ins = FixOptIns {
         synthesized_constructors: config.fix_synthesized_constructors
             || args_fix_opt_ins.synthesized_constructors,

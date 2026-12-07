@@ -1901,3 +1901,343 @@ error_on_unused_noqa = true
         }
     }
 }
+
+#[test]
+fn keyword_only_dataclasses_check_generated_fields_independently() {
+    let source = r"import builtins as py
+import dataclasses as dc
+import typing as types
+from builtins import object as BaseObject
+from dataclasses import InitVar, KW_ONLY as Marker, dataclass as record, field as member
+from typing import ClassVar as Shared
+
+@record(frozen=True)
+class Page:
+    total: int
+
+Page(total=3)
+
+@dc.dataclass(kw_only=True)
+class KeywordOnly(BaseObject):
+    total: int
+    defaulted: list = list()
+    explicit_keyword: int = member(kw_only=True)
+
+@record(kw_only=True)
+class Override:
+    total: int = member(kw_only=False)
+    computed: int = member(init=False, kw_only=False)
+
+@record
+class Mixed:
+    before: InitVar[int]
+    marker: Marker
+    after: int
+    class_var: Shared[int] = 2
+
+@record
+class ExplicitField:
+    only: int = dc.field(kw_only=True)
+    excluded: int = dc.field(init=False)
+    split: int
+    split = member(kw_only=True)
+    early = member(kw_only=True)
+    early: int
+    (unannotated): int
+    namespace.attribute: int
+    namespace.definition = member(kw_only=True)
+    repeated: int
+    repeated: types.ClassVar[int] = 1
+    reassigned: int = member(kw_only=False)
+    reassigned = member(init=False)
+
+@record
+class Quoted:
+    shared: 'Shared[int]' = 1
+    also_shared: 'dc' = 2
+    marker: 'dc.KW_ONLY'
+    only: int
+
+@record
+class QuotedBareMarker:
+    sentinel: 'Marker'
+    only: int
+
+@record(init=False)
+class Disabled:
+    inherited: int
+
+@record(kw_only=True)
+class Child(Disabled, py.object):
+    own: int
+
+@record
+class Replace(Disabled):
+    inherited: Shared[int] = 1
+
+@record
+class Explicit:
+    field: int
+
+    def __init__(self, field):
+        self.field = field
+
+def unrelated(value):
+    return value
+
+unrelated_lambda = lambda value: value
+
+class Namespace:
+    @record
+    class Base:
+        in_namespace: int
+
+alias = Namespace.Base
+decorate = Namespace.decorator = dc.dataclass
+
+@decorate(kw_only=True)
+class FromNamespace(alias):
+    new: int
+";
+    let project = Project::new().write("main.py", source);
+    let default = project.run(&["check"]);
+    assert_eq!(code(&default), 0, "{}", stdout(&default));
+
+    let checked = project.run(&[
+        "check",
+        "--require-keyword-only-dataclasses",
+        "--error-on-unused-noqa",
+        "--output-format",
+        "json",
+    ]);
+    assert_eq!(code(&checked), 1, "{}", stderr(&checked));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&checked.stdout).expect("JSON");
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(finding["code"], "KW004");
+            assert!(finding.get("callee").is_none());
+            let row = finding["location"]["row"].as_u64().expect("row");
+            let definition = source
+                .lines()
+                .nth(usize::try_from(row - 1).unwrap())
+                .unwrap();
+            (
+                definition.trim(),
+                finding["message"]
+                    .as_str()
+                    .unwrap()
+                    .strip_prefix("Make dataclass initializer fields keyword-only: ")
+                    .unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            ("class Page:", "total"),
+            ("class Override:", "total"),
+            ("class Mixed:", "before"),
+            ("class Quoted:", "also_shared"),
+            ("class Child(Disabled, py.object):", "inherited"),
+            ("class Base:", "in_namespace"),
+            ("class FromNamespace(alias):", "in_namespace"),
+        ]
+    );
+}
+
+#[test]
+fn keyword_only_dataclasses_follow_local_mro_and_skip_dynamic_shapes() {
+    let source = r"from dataclasses import dataclass, field
+from external import Imported
+
+@dataclass(kw_only=True)
+class Root:
+    shared: int
+
+class Left(Root):
+    pass
+
+@dataclass
+class Right(Root):
+    shared: int
+    right: int
+
+@dataclass(kw_only=True)
+class Diamond(Left, Right):
+    own: int
+
+@dataclass(kw_only=True)
+class Reversed(Right, Left):
+    own: int
+
+@dataclass
+class Unknown(Imported):
+    field: int
+
+@dataclass(kw_only=dynamic)
+class UnknownDecoratorOption:
+    field: int
+
+@dataclass(**options)
+class UnknownDecorator:
+    field: int
+
+@dataclass
+class UnknownFieldOption:
+    field: int = field(init=dynamic)
+
+@dataclass
+class UnknownFieldOptions:
+    field: int = field(**options)
+
+@dataclass
+class UnpackedFieldArguments:
+    field: int = field(*args)
+
+@dataclass
+class UnknownKeywordOnly:
+    field: int = field(kw_only=dynamic)
+
+@dataclass
+@dataclass
+class DoubleDecorated:
+    field: int
+
+@dataclass
+class Conditional:
+    if condition:
+        field: int
+    own: int
+
+@dataclass
+class BadMro(Left, Left):
+    field: int
+
+@dataclass
+class HasMetaclass(metaclass=Meta):
+    field: int
+
+def custom(cls, /):
+    return cls
+
+@custom
+@dataclass
+class Stacked:
+    field: int
+
+dataclass = custom
+
+@dataclass
+class Shadowed:
+    value: int
+";
+    let project = Project::new().write("main.py", source);
+    let output = project.run(&[
+        "check",
+        "--require-keyword-only-dataclasses",
+        "--output-format",
+        "json",
+    ]);
+    assert_eq!(code(&output), 1, "{}", stderr(&output));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).expect("JSON");
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            let row = finding["location"]["row"].as_u64().unwrap();
+            let definition = source
+                .lines()
+                .nth(usize::try_from(row - 1).unwrap())
+                .unwrap();
+            (
+                definition,
+                finding["message"]
+                    .as_str()
+                    .unwrap()
+                    .split_once(": ")
+                    .unwrap()
+                    .1,
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            ("class Right(Root):", "shared, right"),
+            ("class Diamond(Left, Right):", "right"),
+            ("class Reversed(Right, Left):", "shared, right"),
+        ]
+    );
+}
+
+#[test]
+fn keyword_only_dataclasses_support_config_noqa_cache_and_fix_modes() {
+    let source = r"from dataclasses import dataclass
+
+@dataclass
+class Allowed:  # noqa: KW003, KW004
+    value: int
+
+@dataclass(kw_only=True)
+class Unused:  # noqa: KW004
+    value: int
+
+@dataclass
+class Exempt:
+    value: int
+
+@dataclass
+class Reported:
+    value: int
+";
+    let project = Project::new()
+        .write(
+            "pyproject.toml",
+            r#"[tool.strict_kwargs]
+require_explicit_parameter_kinds = true
+require_keyword_only_dataclasses = true
+definition_paths = ["src"]
+ignore_definitions = ["main.Exempt"]
+error_on_unused_noqa = true
+src = ["src"]
+"#,
+        )
+        .write("src/main.py", source)
+        .write("outside.py", source);
+    let args = ["check", "--cache-dir", ".cache", "--output-format", "json"];
+    let cold = project.run(&args);
+    assert_eq!(code(&cold), 1, "{}", stderr(&cold));
+    assert!(project.path(".cache/diagnostics.json").is_file());
+    let warm = project.run(&args);
+    assert_eq!(cold.stdout, warm.stdout);
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&cold.stdout).expect("JSON");
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding["code"].as_str().unwrap(),
+                finding["message"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            ("KW002", "Unused `noqa` directive (unused: `KW003`)"),
+            ("KW002", "Unused `noqa` directive (unused: `KW004`)"),
+            (
+                "KW004",
+                "Make dataclass initializer fields keyword-only: value"
+            ),
+        ]
+    );
+    assert!(findings.iter().all(|finding| {
+        Path::new(finding["filename"].as_str().unwrap()).ends_with(Path::new("src").join("main.py"))
+    }));
+
+    for mode in ["--diff", "--fix"] {
+        let output = project.run(&["check", mode]);
+        assert_eq!(code(&output), 1, "{}", stderr(&output));
+        assert_eq!(project.read("src/main.py"), source);
+    }
+}

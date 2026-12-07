@@ -22,7 +22,7 @@ use crate::ast_util::{
 };
 use crate::cache::{compute_cache_fingerprints_with_project_files, DiagnosticCache};
 use crate::config::{Config, SourceRoots};
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::error::CheckError;
 use crate::fix::{apply_insertions, DeclinedFixReason, FixOptIns, Insertion};
 use crate::index::{
@@ -823,7 +823,7 @@ fn scan_file(
         for stmt in parsed.suite() {
             checker.visit_stmt(stmt);
         }
-        if config.require_explicit_parameter_kinds
+        if (config.require_explicit_parameter_kinds || config.require_keyword_only_dataclasses)
             && purpose == ScanPurpose::Judge
             && source_roots.is_definition_path(path, config)
         {
@@ -833,14 +833,22 @@ fn scan_file(
                 &checker.module_name,
                 source_text,
                 &checker.noqa,
-                &config.ignore_definitions,
+                config,
                 !checker.suppress_noqa,
             );
             if plan_fixes {
-                checker.declined_fix_reasons.extend(std::iter::repeat_n(
-                    DeclinedFixReason::DefinitionParameterKinds,
-                    findings.len(),
-                ));
+                checker
+                    .declined_fix_reasons
+                    .extend(findings.iter().map(|finding| {
+                        if matches!(
+                            finding.kind,
+                            DiagnosticKind::PositionalDataclassFields { .. }
+                        ) {
+                            DeclinedFixReason::DataclassFieldKinds
+                        } else {
+                            DeclinedFixReason::DefinitionParameterKinds
+                        }
+                    }));
             }
             checker.diagnostics.extend(findings);
         }

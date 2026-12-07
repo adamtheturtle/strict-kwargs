@@ -71,10 +71,12 @@ pub enum DeclinedFixReason {
     UnsupportedSignatureShape,
     /// Changing a parameter kind changes which calls a signature accepts.
     DefinitionParameterKinds,
+    /// Keyword-only dataclass fields require a class definition edit.
+    DataclassFieldKinds,
 }
 
 impl DeclinedFixReason {
-    const ORDERED: [Self; 7] = [
+    const ORDERED: [Self; 8] = [
         Self::SynthesizedConstructor,
         Self::UnresolvedOverload,
         Self::AmbiguousTyHover,
@@ -82,6 +84,7 @@ impl DeclinedFixReason {
         Self::UnsafeCallSiteUnpacking,
         Self::UnsupportedSignatureShape,
         Self::DefinitionParameterKinds,
+        Self::DataclassFieldKinds,
     ];
 
     /// Practical label shown in CLI output.
@@ -96,6 +99,7 @@ impl DeclinedFixReason {
             Self::UnsafeCallSiteUnpacking => "unsafe call-site unpacking",
             Self::UnsupportedSignatureShape => "unsupported signature shape",
             Self::DefinitionParameterKinds => "parameter kinds require a signature edit",
+            Self::DataclassFieldKinds => "dataclass field kinds require a class edit",
         }
     }
 }
@@ -976,6 +980,10 @@ mod tests {
         assert_eq!(
             DeclinedFixReason::DefinitionParameterKinds.label(),
             "parameter kinds require a signature edit"
+        );
+        assert_eq!(
+            DeclinedFixReason::DataclassFieldKinds.label(),
+            "dataclass field kinds require a class edit"
         );
         let reasons = [
             DeclinedFixReason::UnsupportedSignatureShape,

@@ -1,4 +1,6 @@
-//! Check written signatures independently of call resolution.
+//! Check written signatures and generated dataclass initializers.
+
+mod dataclasses;
 
 use std::path::Path;
 
@@ -8,6 +10,7 @@ use ruff_text_size::{Ranged, TextSize};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ast_util::{line_column_from_starts, line_starts};
+use crate::config::Config;
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::noqa::NoqaDirectives;
 
@@ -19,7 +22,7 @@ pub(super) fn check_definitions(
     module_name: &str,
     source: &str,
     noqa: &NoqaDirectives,
-    ignore: &[String],
+    config: &Config,
     report_unused_noqa: bool,
 ) -> Vec<Diagnostic> {
     let mut checker = DefinitionChecker {
@@ -27,7 +30,8 @@ pub(super) fn check_definitions(
         module_name,
         source,
         noqa,
-        ignore,
+        config,
+        classes: Vec::new(),
         scopes: vec![Scope::default()],
         line_starts: None,
         diagnostics: Vec::new(),
@@ -35,7 +39,18 @@ pub(super) fn check_definitions(
     };
     checker.visit_body(suite);
     if report_unused_noqa {
-        checker.report_unused_noqa();
+        if config.require_explicit_parameter_kinds {
+            checker.report_unused_noqa(
+                Diagnostic::DEFINITION_CODE,
+                &DiagnosticKind::UnusedDefinitionNoqa,
+            );
+        }
+        if config.require_keyword_only_dataclasses {
+            checker.report_unused_noqa(
+                Diagnostic::DATACLASS_CODE,
+                &DiagnosticKind::UnusedDataclassNoqa,
+            );
+        }
     }
     checker.diagnostics
 }
@@ -46,6 +61,13 @@ enum Binding {
     BuiltinsModule,
     Override,
     StaticMethod,
+    DataclassesModule,
+    Dataclass,
+    DataclassField,
+    KeywordOnlyMarker,
+    ClassVar,
+    Object,
+    LocalClass(usize),
     Other,
 }
 
@@ -62,11 +84,12 @@ struct DefinitionChecker<'a> {
     module_name: &'a str,
     source: &'a str,
     noqa: &'a NoqaDirectives,
-    ignore: &'a [String],
+    config: &'a Config,
+    classes: Vec<dataclasses::LocalClass<'a>>,
     scopes: Vec<Scope<'a>>,
     line_starts: Option<Vec<usize>>,
     diagnostics: Vec<Diagnostic>,
-    used_noqa: FxHashSet<usize>,
+    used_noqa: FxHashSet<(usize, &'static str)>,
 }
 
 impl<'a> DefinitionChecker<'a> {
@@ -76,34 +99,42 @@ impl<'a> DefinitionChecker<'a> {
         scope.bindings.insert(local, binding);
     }
 
-    fn decorator_binding(&self, expr: &Expr) -> Binding {
+    fn resolve_binding(&self, expr: &Expr) -> Binding {
         match expr {
-            Expr::Name(name) => {
-                let name = name.id.as_str();
-                // Only the immediate class namespace is visible here. An
-                // enclosing class is not a closure for methods or classes.
-                for (depth, scope) in self.scopes.iter().rev().enumerate() {
-                    if depth == 0 || !scope.is_class {
-                        if let Some(binding) = scope.bindings.get(name) {
-                            return *binding;
-                        }
-                    }
-                }
-                if name == "staticmethod" {
-                    Binding::StaticMethod
-                } else {
-                    Binding::Other
-                }
-            }
-            Expr::Attribute(attr) => {
-                match (self.decorator_binding(&attr.value), attr.attr.as_str()) {
-                    (Binding::TypingModule, "override") => Binding::Override,
-                    (Binding::BuiltinsModule, "staticmethod") => Binding::StaticMethod,
-                    _ => Binding::Other,
-                }
-            }
+            Expr::Name(name) => self.resolve_name(name.id.as_str()),
+            Expr::Attribute(attr) => self
+                .resolve_binding(&attr.value)
+                .attribute(attr.attr.as_str(), &self.classes),
             _ => Binding::Other,
         }
+    }
+
+    fn resolve_name(&self, name: &str) -> Binding {
+        // Only the immediate class namespace is visible here. An
+        // enclosing class is not a closure for methods or classes.
+        for (depth, scope) in self.scopes.iter().rev().enumerate() {
+            if depth == 0 || !scope.is_class {
+                if let Some(binding) = scope.bindings.get(name) {
+                    return *binding;
+                }
+            }
+        }
+        match name {
+            "staticmethod" => Binding::StaticMethod,
+            "object" => Binding::Object,
+            _ => Binding::Other,
+        }
+    }
+
+    fn ignores(&self, name: &str) -> bool {
+        !self.config.ignore_definitions.is_empty()
+            && self.config.ignore_definitions.contains(
+                &std::iter::once(self.module_name)
+                    .chain(self.scopes.iter().filter_map(|scope| scope.name))
+                    .chain(std::iter::once(name))
+                    .collect::<Vec<_>>()
+                    .join("."),
+            )
     }
 
     fn check_function(&mut self, function: &ast::StmtFunctionDef) {
@@ -122,22 +153,15 @@ impl<'a> DefinitionChecker<'a> {
         let mut static_method = false;
         if method {
             for decorator in &function.decorator_list {
-                match self.decorator_binding(&decorator.expression) {
+                match self.resolve_binding(&decorator.expression) {
                     Binding::Override => return,
                     Binding::StaticMethod => static_method = true,
                     _ => {}
                 }
             }
         }
-        if !self.ignore.is_empty() {
-            let fullname = std::iter::once(self.module_name)
-                .chain(self.scopes.iter().filter_map(|scope| scope.name))
-                .chain(std::iter::once(name))
-                .collect::<Vec<_>>()
-                .join(".");
-            if self.ignore.contains(&fullname) {
-                return;
-            }
+        if self.ignores(name) {
+            return;
         }
         // An explicitly positional-only receiver already occupies the first
         // slot. __new__ gets a class receiver even when explicitly static.
@@ -155,41 +179,46 @@ impl<'a> DefinitionChecker<'a> {
         let Some(parameters) = parameters.args.get(skip..).filter(|args| !args.is_empty()) else {
             return;
         };
+        self.report(
+            offset,
+            Diagnostic::DEFINITION_CODE,
+            DiagnosticKind::AmbiguousParameters {
+                names: parameters
+                    .iter()
+                    .map(|param| param.parameter.name.to_string())
+                    .collect(),
+            },
+        );
+    }
+
+    fn report(&mut self, offset: TextSize, code: &'static str, kind: DiagnosticKind) {
         let starts = self
             .line_starts
             .get_or_insert_with(|| line_starts(self.source));
         let (line, column) = line_column_from_starts(self.source, starts, offset);
-        if self
-            .noqa
-            .suppresses(offset.to_usize(), Diagnostic::DEFINITION_CODE)
-        {
-            self.used_noqa.insert(line);
+        if self.noqa.suppresses(offset.to_usize(), code) {
+            self.used_noqa.insert((line, code));
             return;
         }
         self.diagnostics.push(Diagnostic {
             path: self.path.to_path_buf(),
             line,
             column,
-            kind: DiagnosticKind::AmbiguousParameters {
-                names: parameters
-                    .iter()
-                    .map(|param| param.parameter.name.to_string())
-                    .collect(),
-            },
+            kind,
         });
     }
 
-    fn report_unused_noqa(&mut self) {
+    fn report_unused_noqa(&mut self, code: &'static str, kind: &DiagnosticKind) {
         for (line, column) in self
             .noqa
-            .explicit_code_directive_positions(self.source, Diagnostic::DEFINITION_CODE)
+            .explicit_code_directive_positions(self.source, code)
         {
-            if !self.used_noqa.contains(&line) {
+            if !self.used_noqa.contains(&(line, code)) {
                 self.diagnostics.push(Diagnostic {
                     path: self.path.to_path_buf(),
                     line,
                     column,
-                    kind: DiagnosticKind::UnusedDefinitionNoqa,
+                    kind: kind.clone(),
                 });
             }
         }
@@ -200,7 +229,9 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::FunctionDef(function) => {
-                self.check_function(function);
+                if self.config.require_explicit_parameter_kinds {
+                    self.check_function(function);
+                }
                 for decorator in &function.decorator_list {
                     self.visit_decorator(decorator);
                 }
@@ -232,14 +263,18 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
                 if let Some(arguments) = &class.arguments {
                     self.visit_arguments(arguments);
                 }
+                let dataclass = self
+                    .config
+                    .require_keyword_only_dataclasses
+                    .then(|| self.class_header(class))
+                    .flatten();
                 self.scopes.push(Scope {
                     name: Some(class.name.as_str()),
                     is_class: true,
                     ..Scope::default()
                 });
-                self.visit_body(&class.body);
-                self.scopes.pop();
-                self.bind(class.name.as_str(), Binding::Other);
+                let model = self.visit_class_body(class, dataclass);
+                self.bind(class.name.as_str(), model);
             }
             Stmt::Import(import) => {
                 for alias in &import.names {
@@ -248,6 +283,7 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
                     let binding = match imported {
                         "typing" | "typing_extensions" => Binding::TypingModule,
                         "builtins" => Binding::BuiltinsModule,
+                        "dataclasses" => Binding::DataclassesModule,
                         _ => Binding::Other,
                     };
                     self.bind(local, binding);
@@ -260,9 +296,25 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
                     let binding = match (import.level, module, alias.name.as_str()) {
                         (0, Some("typing" | "typing_extensions"), "override") => Binding::Override,
                         (0, Some("builtins"), "staticmethod") => Binding::StaticMethod,
+                        (0, Some("builtins"), "object") => Binding::Object,
+                        (0, Some("typing" | "typing_extensions"), "ClassVar") => Binding::ClassVar,
+                        (0, Some("dataclasses"), "dataclass") => Binding::Dataclass,
+                        (0, Some("dataclasses"), "field") => Binding::DataclassField,
+                        (0, Some("dataclasses"), "KW_ONLY") => Binding::KeywordOnlyMarker,
                         _ => Binding::Other,
                     };
                     self.bind(local.as_str(), binding);
+                }
+            }
+            Stmt::Assign(assign) if self.config.require_keyword_only_dataclasses => {
+                let binding = self.resolve_binding(&assign.value);
+                walk_stmt(self, stmt);
+                if binding.dataclass_alias() {
+                    for target in &assign.targets {
+                        if let Expr::Name(name) = target {
+                            self.bind(name.id.as_str(), binding);
+                        }
+                    }
                 }
             }
             _ => walk_stmt(self, stmt),
@@ -273,7 +325,9 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
         match expr {
             Expr::Lambda(lambda) => {
                 if let Some(parameters) = &lambda.parameters {
-                    self.check_parameters(lambda.start(), parameters, 0);
+                    if self.config.require_explicit_parameter_kinds {
+                        self.check_parameters(lambda.start(), parameters, 0);
+                    }
                     self.visit_parameters(parameters);
                 }
                 // A lambda body cannot rebind names in its enclosing scope.
