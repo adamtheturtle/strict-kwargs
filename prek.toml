@@ -173,6 +173,16 @@ hooks = [
     stages = ["pre-commit"],
   },
   {
+    id = "strict-kwargs",
+    name = "strict-kwargs",
+    entry = "uvx strict-kwargs@2026.12.7.post4 check",
+    language = "system",
+    types = ["python"],
+    exclude = { glob = ["benches/fixtures/**", "tests/**", "vendored/**"] },
+    require_serial = true,
+    stages = ["pre-commit"]
+  },
+  {
     id = "no-defaults",
     name = "no-defaults",
     entry = "uvx no-defaults@1.0.1",
