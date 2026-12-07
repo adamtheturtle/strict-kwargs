@@ -3964,9 +3964,9 @@ func(  # noqa: KW001
 // Unused `# noqa: KW001` reporting (`KW002`), off unless opted into.
 
 const UNUSED_NOQA_PYPROJECT: &str = "[project]\nname = \"t\"\nversion = \"0\"\n\n\
-     [tool.strict_kwargs]\nerror_on_unused_noqa = true\n";
+     [tool.strict_kwargs]\nselect = [\"KW001\", \"KW002\"]\n";
 
-/// Diagnostics for `main.py` with `error_on_unused_noqa` enabled, formatted
+/// Diagnostics for `main.py` with `KW002` selected, formatted
 /// `main:<line>:<column>: <code> <message>`.
 fn check_source_with_unused_noqa(source: &str) -> Vec<String> {
     let project = TestProject::new()

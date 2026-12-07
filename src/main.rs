@@ -49,10 +49,6 @@ enum Command {
         .args(["fix", "diff"])
         .multiple(false)
 ))]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "clap stores independent boolean flags directly"
-)]
 struct CheckArgs {
     /// List of files or directories to check.
     #[arg(default_value = ".")]
@@ -93,18 +89,6 @@ struct CheckArgs {
         value_parser = StringValueParser::new().try_map(RuleSelector::try_from)
     )]
     select: Option<Vec<RuleSelector>>,
-
-    /// Require keyword-only or explicitly positional-only parameters (KW003).
-    #[arg(long)]
-    require_explicit_parameter_kinds: bool,
-
-    /// Require keyword-only generated dataclass initializers (KW004).
-    #[arg(long)]
-    require_keyword_only_dataclasses: bool,
-
-    /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
-    #[arg(long, conflicts_with_all = ["fix", "diff"])]
-    error_on_unused_noqa: bool,
 }
 
 fn main() -> ExitCode {
@@ -221,10 +205,6 @@ fn run_check(args: CheckArgs) -> Result<ExitCode, CheckError> {
     }
     let project_root = project_root_for(args.project_root, &args.paths)?;
     let mut config = Config::load(&project_root)?;
-    // The flag turns the rule on; it never turns a configured one off.
-    config.error_on_unused_noqa |= args.error_on_unused_noqa;
-    config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
-    config.require_keyword_only_dataclasses |= args.require_keyword_only_dataclasses;
     config.select = args.select.map(RuleSelector::resolve).or(config.select);
     let config = config;
     let output_format = args.output_format.unwrap_or(config.output_format);
@@ -495,8 +475,6 @@ fn run_check_fix(args: CheckArgs) -> Result<ExitCode, CheckError> {
     let args_fix_opt_ins = fix_opt_ins_from_args(&args);
     let project_root = project_root_for(args.project_root, &args.paths)?;
     let mut config = Config::load(&project_root)?;
-    config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
-    config.require_keyword_only_dataclasses |= args.require_keyword_only_dataclasses;
     config.select = args.select.map(RuleSelector::resolve).or(config.select);
     let fix_opt_ins = FixOptIns {
         synthesized_constructors: config.fix_synthesized_constructors

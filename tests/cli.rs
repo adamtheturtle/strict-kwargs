@@ -208,14 +208,14 @@ fn check_json_output_writes_structured_diagnostics_to_stdout() {
 }
 
 #[test]
-fn error_on_unused_noqa_flag_reports_kw002_and_fails() {
+fn selecting_kw002_on_the_command_line_reports_unused_noqa() {
     let project = Project::new().write(
         "main.py",
         "def f(a: int) -> None: ...\nf(a=1)  # noqa: KW001\n",
     );
     assert_eq!(code(&project.run(&["check", "main.py"])), 0);
 
-    let output = project.run(&["check", "--error-on-unused-noqa", "main.py"]);
+    let output = project.run(&["check", "--select", "KW001,KW002", "main.py"]);
     assert_eq!(code(&output), 1, "stderr: {}", stderr(&output));
     let out = stdout(&output);
     assert!(
@@ -226,12 +226,12 @@ fn error_on_unused_noqa_flag_reports_kw002_and_fails() {
 }
 
 #[test]
-fn error_on_unused_noqa_can_be_enabled_by_config() {
+fn selecting_kw002_in_config_reports_unused_noqa() {
     let project = Project::new()
         .write(
             "pyproject.toml",
             "[project]\nname = \"t\"\nversion = \"0\"\n\
-             [tool.strict_kwargs]\nerror_on_unused_noqa = true\n",
+             [tool.strict_kwargs]\nselect = [\"KW001\", \"KW002\"]\n",
         )
         .write(
             "main.py",
@@ -254,17 +254,14 @@ fn error_on_unused_noqa_can_be_enabled_by_config() {
 }
 
 #[test]
-fn error_on_unused_noqa_is_rejected_with_fix() {
-    let project = Project::new().write(
-        "main.py",
-        "def f(a: int) -> None: ...\nf(a=1)  # noqa: KW001\n",
-    );
-    let output = project.run(&["check", "--fix", "--error-on-unused-noqa", "main.py"]);
-    assert_eq!(code(&output), 2);
-    let err = combined_output(&output);
-    assert!(err.contains("--error-on-unused-noqa"), "stderr: {err}");
-    // The file is left untouched by a rejected invocation.
-    assert!(project.read("main.py").contains("# noqa: KW001"));
+fn fix_modes_leave_unused_noqa_directives_in_place() {
+    let source = "def f(a: int) -> None: ...\nf(a=1)  # noqa: KW001\n";
+    let project = Project::new().write("main.py", source);
+    for mode in ["--fix", "--diff"] {
+        let output = project.run(&["check", mode, "--select", "KW001,KW002", "main.py"]);
+        assert_eq!(code(&output), 0, "stderr: {}", stderr(&output));
+        assert_eq!(project.read("main.py"), source);
+    }
 }
 
 #[test]
@@ -274,7 +271,7 @@ fn unused_noqa_errors_survive_a_warm_cache_run() {
         "def f(a: int) -> None: ...\nf(a=1)  # noqa: KW001\n",
     );
     let cache_dir = project.root.join("cache");
-    let args = ["check", "--error-on-unused-noqa", "main.py"];
+    let args = ["check", "--select", "KW001,KW002", "main.py"];
     let cold = project.run_with_cache_env(&args, &cache_dir);
     let warm = project.run_with_cache_env(&args, &cache_dir);
     assert_eq!(code(&cold), 1, "stderr: {}", stderr(&cold));
@@ -1678,7 +1675,8 @@ class Local:
     assert_eq!(code(&default), 0, "{}", stdout(&default));
     let checked = project.run(&[
         "check",
-        "--require-explicit-parameter-kinds",
+        "--select",
+        "KW001,KW003",
         "--output-format",
         "json",
     ]);
@@ -1737,9 +1735,8 @@ def valid(value, /):  # noqa: KW001, KW003
         .write(
             "pyproject.toml",
             r#"[tool.strict_kwargs]
-require_explicit_parameter_kinds = true
+select = ["KW001", "KW002", "KW003"]
 ignore_definitions = ["main.exempt"]
-error_on_unused_noqa = true
 "#,
         )
         .write("main.py", source);
@@ -1840,7 +1837,7 @@ def outer():
             fallback = lambda: None
 ",
     );
-    let checked = project.run(&["check", "--require-explicit-parameter-kinds"]);
+    let checked = project.run(&["check", "--select", "KW001,KW003"]);
     assert_eq!(code(&checked), 1, "{}", stderr(&checked));
     let printed = stdout(&checked);
     for line in [27, 31, 35, 39, 42] {
@@ -1858,9 +1855,8 @@ fn explicit_parameter_paths_only_limit_definition_checks() {
         .write(
             "pyproject.toml",
             r#"[tool.strict_kwargs]
-require_explicit_parameter_kinds = true
+select = ["KW001", "KW002", "KW003"]
 definition_paths = ["./src", "entry.py"]
-error_on_unused_noqa = true
 "#,
         )
         .write("src/main.py", "def configure(value):\n    pass\n")
@@ -2005,8 +2001,8 @@ class FromNamespace(alias):
 
     let checked = project.run(&[
         "check",
-        "--require-keyword-only-dataclasses",
-        "--error-on-unused-noqa",
+        "--select",
+        "KW001,KW002,KW004",
         "--output-format",
         "json",
     ]);
@@ -2135,7 +2131,8 @@ class Shadowed:
     let project = Project::new().write("main.py", source);
     let output = project.run(&[
         "check",
-        "--require-keyword-only-dataclasses",
+        "--select",
+        "KW001,KW004",
         "--output-format",
         "json",
     ]);
@@ -2194,11 +2191,9 @@ class Reported:
         .write(
             "pyproject.toml",
             r#"[tool.strict_kwargs]
-require_explicit_parameter_kinds = true
-require_keyword_only_dataclasses = true
+select = ["ALL"]
 definition_paths = ["src"]
 ignore_definitions = ["main.Exempt"]
-error_on_unused_noqa = true
 src = ["src"]
 "#,
         )
@@ -2260,7 +2255,6 @@ add(1, 2)
         "pyproject.toml",
         r#"[tool.strict_kwargs]
 select = ["KW004"]
-require_explicit_parameter_kinds = true
 "#,
     );
     let check = ["check", "--cache-dir", ".cache", "--output-format", "json"];

@@ -928,7 +928,7 @@ struct FileScan {
     fixed_calls: usize,
     declined_fix_reasons: Vec<DeclinedFixReason>,
     /// This file's deferred `# noqa` work, present only when
-    /// `error_on_unused_noqa` made the walk report suppressed calls so their
+    /// `KW002` made the walk report suppressed calls so their
     /// directives could be judged used or unused (see [`apply_unused_noqa`]).
     /// Boxed to keep the common `None` from widening every scan result.
     noqa: Option<Box<FileNoqa>>,
@@ -1271,7 +1271,7 @@ struct CallChecker<'a> {
     noqa: NoqaDirectives,
     /// Whether the walk itself drops suppressed calls. Normally it does, which
     /// also lets a suppressed call skip the ty fallback entirely. When
-    /// `error_on_unused_noqa` is set the walk must instead find out whether
+    /// `KW002` is set the walk must instead find out whether
     /// each suppressed call really violates `KW001`, so suppression is
     /// deferred to [`apply_unused_noqa`] after the ty phase.
     suppress_noqa: bool,
@@ -3047,7 +3047,7 @@ impl<'a> CallChecker<'a> {
         // auto-fix — and lets us skip the ty fallback for that call entirely
         // (issue #185). The diagnostic position uses the same `call.start()`
         // line, so the comment lands where the `path:line:col` output points.
-        // Under `error_on_unused_noqa` the call is checked anyway: proving a
+        // Under `KW002` the call is checked anyway: proving a
         // directive redundant means knowing whether it suppressed anything.
         if self.suppress_noqa
             && self
@@ -17785,7 +17785,7 @@ registry['k'](1, 2)
                 fixes: Vec::new(),
                 fixed_calls: 0,
                 declined_fix_reasons: Vec::new(),
-                // A scan with `error_on_unused_noqa` enabled hands its
+                // A scan with `KW002` enabled hands its
                 // deferred directives on for the post-ty pass.
                 noqa: Some(Box::new(FileNoqa {
                     suppressed_lines: std::iter::once(1).collect(),
