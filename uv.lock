@@ -234,6 +234,11 @@ wheels = [
 ]
 
 [[package]]
+name = "format-dedent"
+version = "0.2.0"
+source = { git = "https://github.com/adamtheturtle/format-dedent.git?rev=3cb0f30cf028725f32b8dcd11151e69f997f108e#3cb0f30cf028725f32b8dcd11151e69f997f108e" }
+
+[[package]]
 name = "idna"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -625,6 +630,9 @@ dev = [
     { name = "pyroma" },
     { name = "snapper-fmt" },
 ]
+format-dedent = [
+    { name = "format-dedent" },
+]
 release = [
     { name = "check-wheel-contents" },
     { name = "towncrier" },
@@ -637,6 +645,7 @@ dev = [
     { name = "pyroma", specifier = "==5.0.1" },
     { name = "snapper-fmt", specifier = "==0.11.10" },
 ]
+format-dedent = [{ name = "format-dedent", git = "https://github.com/adamtheturtle/format-dedent.git?rev=3cb0f30cf028725f32b8dcd11151e69f997f108e" }]
 release = [
     { name = "check-wheel-contents", specifier = "==0.6.3" },
     { name = "towncrier", specifier = "==26.9.0" },
