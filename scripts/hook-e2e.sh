@@ -35,6 +35,9 @@ cat > pyproject.toml <<'EOF'
 [project]
 name = "consumer"
 version = "0"
+
+[tool.strict_kwargs]
+require_keyword_only_dataclasses = true
 EOF
 
 cat > clean.py <<'EOF'
@@ -86,3 +89,33 @@ if ! echo "$output" | grep -q 'KW001'; then
 fi
 
 echo "==> ok: clean file passed, violation reported as KW001"
+
+echo "==> a dataclass with a positional initializer must report KW004"
+cat > record.py <<'EOF'
+from dataclasses import dataclass
+
+
+@dataclass
+class Record:
+    value: int
+
+
+Record(value=1)
+EOF
+git add record.py
+
+if output=$(pre-commit run --files record.py 2>&1); then
+    echo "$output"
+    echo "FAIL: the hook accepted a positional dataclass initializer."
+    exit 1
+fi
+
+if ! printf '%s\n' "$output" | grep -q 'KW004 .*value'; then
+    echo "$output"
+    echo "FAIL: the hook failed without reporting the positional dataclass field."
+    exit 1
+fi
+
+sed 's/^@dataclass$/@dataclass(kw_only=True)/' record.py > keyword_record.py
+git add keyword_record.py
+pre-commit run --files keyword_record.py
