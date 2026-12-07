@@ -1874,21 +1874,30 @@ error_on_unused_noqa = true
             "def valid(*, value):  # noqa: KW003\n    pass\n",
         );
 
-    let checked = project.run(&["check", "--output-format", "json"]);
-    assert_eq!(code(&checked), 1, "{}", stderr(&checked));
-    let findings: Vec<serde_json::Value> = serde_json::from_slice(&checked.stdout).expect("JSON");
-    assert_eq!(findings.len(), 3, "{findings:?}");
-    for (path, code) in [
-        ("entry.py", "KW003"),
-        ("src/main.py", "KW003"),
-        ("src_extra/demo.py", "KW001"),
+    for files in [
+        &[][..],
+        &["src/main.py", "entry.py", "src_extra/demo.py", "other.py"][..],
     ] {
-        assert!(
-            findings.iter().any(|finding| {
-                finding["code"] == code
-                    && Path::new(finding["filename"].as_str().expect("filename")).ends_with(path)
-            }),
-            "{findings:?}"
-        );
+        let mut args = vec!["check", "--output-format", "json"];
+        args.extend_from_slice(files);
+        let checked = project.run(&args);
+        assert_eq!(code(&checked), 1, "{}", stderr(&checked));
+        let findings: Vec<serde_json::Value> =
+            serde_json::from_slice(&checked.stdout).expect("JSON");
+        assert_eq!(findings.len(), 3, "{findings:?}");
+        for (path, code) in [
+            ("entry.py", "KW003"),
+            ("src/main.py", "KW003"),
+            ("src_extra/demo.py", "KW001"),
+        ] {
+            assert!(
+                findings.iter().any(|finding| {
+                    finding["code"] == code
+                        && Path::new(finding["filename"].as_str().expect("filename"))
+                            .ends_with(path)
+                }),
+                "{findings:?}"
+            );
+        }
     }
 }

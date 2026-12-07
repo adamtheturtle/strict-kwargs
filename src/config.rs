@@ -284,11 +284,24 @@ impl<'a> SourceRoots<'a> {
         if config.definition_paths.is_empty() {
             return true;
         }
-        path.strip_prefix(self.project_root).is_ok_and(|relative| {
+        let matches = |relative: &Path| {
             config.definition_paths.iter().any(|configured| {
                 relative.starts_with(configured.strip_prefix(".").unwrap_or(configured))
             })
-        })
+        };
+        path.strip_prefix(self.project_root).map_or_else(
+            |_| {
+                // Explicit arguments keep their spelling for diagnostics. A
+                // bare relative path need not start with the discovered `.`
+                // root, and an explicit root may use an absolute path.
+                self.project_root
+                    .canonicalize()
+                    .ok()
+                    .zip(path.canonicalize().ok())
+                    .is_some_and(|(root, file)| file.strip_prefix(root).is_ok_and(matches))
+            },
+            matches,
+        )
     }
 
     pub fn module_name_for_path(&self, path: &Path) -> String {
