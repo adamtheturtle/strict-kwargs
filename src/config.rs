@@ -285,10 +285,9 @@ impl<'a> SourceRoots<'a> {
             return true;
         }
         path.strip_prefix(self.project_root).is_ok_and(|relative| {
-            config
-                .definition_paths
-                .iter()
-                .any(|configured| relative.starts_with(configured))
+            config.definition_paths.iter().any(|configured| {
+                relative.starts_with(configured.strip_prefix(".").unwrap_or(configured))
+            })
         })
     }
 

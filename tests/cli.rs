@@ -1859,7 +1859,7 @@ fn explicit_parameter_paths_only_limit_definition_checks() {
             "pyproject.toml",
             r#"[tool.strict_kwargs]
 require_explicit_parameter_kinds = true
-definition_paths = ["src", "entry.py"]
+definition_paths = ["./src", "entry.py"]
 error_on_unused_noqa = true
 "#,
         )
