@@ -170,6 +170,11 @@ require_explicit_parameter_kinds = true
 ignore_definitions = ["my_app.handlers.on_message"]
 ```
 
+Set `definition_paths` to check definitions in specific files or directories, relative to the project root.
+For example, `definition_paths = ["src", "scripts/migrate.py"]` checks definitions throughout `src` and in that one script.
+Call-site checking still applies to every selected file.
+An empty list checks definitions in every selected file.
+
 Changing a parameter kind can break callers.
 `--fix` and `--diff` count `KW003` as a remaining error and leave signatures untouched.
 
