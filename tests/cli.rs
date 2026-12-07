@@ -1851,3 +1851,44 @@ def outer():
     }
     assert!(printed.contains("Found 5 errors."), "{printed}");
 }
+
+#[test]
+fn explicit_parameter_paths_only_limit_definition_checks() {
+    let project = Project::new()
+        .write(
+            "pyproject.toml",
+            r#"[tool.strict_kwargs]
+require_explicit_parameter_kinds = true
+definition_paths = ["./src", "entry.py"]
+error_on_unused_noqa = true
+"#,
+        )
+        .write("src/main.py", "def configure(value):\n    pass\n")
+        .write("entry.py", "def run(count):\n    pass\n")
+        .write(
+            "src_extra/demo.py",
+            "def helper(value):\n    pass\n\nhelper(1)\n",
+        )
+        .write(
+            "other.py",
+            "def valid(*, value):  # noqa: KW003\n    pass\n",
+        );
+
+    let checked = project.run(&["check", "--output-format", "json"]);
+    assert_eq!(code(&checked), 1, "{}", stderr(&checked));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&checked.stdout).expect("JSON");
+    assert_eq!(findings.len(), 3, "{findings:?}");
+    for (path, code) in [
+        ("entry.py", "KW003"),
+        ("src/main.py", "KW003"),
+        ("src_extra/demo.py", "KW001"),
+    ] {
+        assert!(
+            findings.iter().any(|finding| {
+                finding["code"] == code
+                    && Path::new(finding["filename"].as_str().expect("filename")).ends_with(path)
+            }),
+            "{findings:?}"
+        );
+    }
+}

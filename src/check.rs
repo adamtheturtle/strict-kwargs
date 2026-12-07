@@ -823,7 +823,10 @@ fn scan_file(
         for stmt in parsed.suite() {
             checker.visit_stmt(stmt);
         }
-        if config.require_explicit_parameter_kinds && purpose == ScanPurpose::Judge {
+        if config.require_explicit_parameter_kinds
+            && purpose == ScanPurpose::Judge
+            && source_roots.is_definition_path(path, config)
+        {
             let findings = definitions::check_definitions(
                 parsed.suite(),
                 path,

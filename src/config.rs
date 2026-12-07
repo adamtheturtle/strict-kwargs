@@ -84,6 +84,9 @@ pub struct Config {
     /// Require ordinary parameters in project definitions to use `*` or `/`.
     #[serde(default)]
     pub require_explicit_parameter_kinds: bool,
+    /// Files and directories to check for KW003, relative to the project root.
+    #[serde(default)]
+    pub(super) definition_paths: Vec<PathBuf>,
     /// Fully-qualified definitions exempt from the parameter-kind rule.
     #[serde(default)]
     pub(super) ignore_definitions: Vec<String>,
@@ -208,6 +211,7 @@ impl Config {
 /// Resolved source-root configuration for a project.
 #[derive(Debug)]
 pub struct SourceRoots<'a> {
+    project_root: &'a Path,
     default_root: Option<&'a Path>,
     first_party: Vec<PathBuf>,
     namespace_packages: Vec<PathBuf>,
@@ -217,6 +221,7 @@ impl<'a> SourceRoots<'a> {
     pub fn from_config(project_root: &'a Path, config: &Config) -> Self {
         if config.src.is_empty() && config.namespace_packages.is_empty() {
             return Self {
+                project_root,
                 default_root: Some(project_root),
                 first_party: Vec::new(),
                 namespace_packages: Vec::new(),
@@ -250,6 +255,7 @@ impl<'a> SourceRoots<'a> {
         }
 
         Self {
+            project_root,
             default_root: None,
             first_party,
             namespace_packages,
@@ -271,6 +277,18 @@ impl<'a> SourceRoots<'a> {
 
     pub fn namespace_packages(&self) -> &[PathBuf] {
         &self.namespace_packages
+    }
+
+    /// Whether a configured definition path contains this file.
+    pub fn is_definition_path(&self, path: &Path, config: &Config) -> bool {
+        if config.definition_paths.is_empty() {
+            return true;
+        }
+        path.strip_prefix(self.project_root).is_ok_and(|relative| {
+            config.definition_paths.iter().any(|configured| {
+                relative.starts_with(configured.strip_prefix(".").unwrap_or(configured))
+            })
+        })
     }
 
     pub fn module_name_for_path(&self, path: &Path) -> String {
