@@ -21,7 +21,7 @@ use crate::ast_util::{
     signature_from_parameters,
 };
 use crate::cache::{compute_cache_fingerprints_with_project_files, DiagnosticCache};
-use crate::config::{Config, SourceRoots};
+use crate::config::{Config, Rule, SourceRoots};
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::error::CheckError;
 use crate::fix::{apply_insertions, DeclinedFixReason, FixOptIns, Insertion};
@@ -820,10 +820,13 @@ fn scan_file(
             plan_fixes,
             purpose,
         );
-        for stmt in parsed.suite() {
-            checker.visit_stmt(stmt);
+        let check_calls = config.rule_enabled(Rule::Kw001);
+        if check_calls {
+            for stmt in parsed.suite() {
+                checker.visit_stmt(stmt);
+            }
         }
-        if (config.require_explicit_parameter_kinds || config.require_keyword_only_dataclasses)
+        if (config.rule_enabled(Rule::Kw003) || config.rule_enabled(Rule::Kw004))
             && purpose == ScanPurpose::Judge
             && source_roots.is_definition_path(path, config)
         {
@@ -855,7 +858,7 @@ fn scan_file(
         let (pending_groups, balancing_hover_requests) = checker.take_pending_hover_groups();
         // Suppression is deferred (and so must be applied later) exactly when
         // the walk did not apply it itself.
-        let noqa = if checker.suppress_noqa {
+        let noqa = if !check_calls || checker.suppress_noqa {
             None
         } else {
             Some(Box::new(FileNoqa::new(&checker.noqa, source_text)))
@@ -1102,6 +1105,9 @@ fn discover_rebinding_exclusions(
     index: &DefinitionIndex,
     indexed_files: &FxHashMap<PathBuf, IndexedFile>,
 ) {
+    if !config.rule_enabled(Rule::Kw001) {
+        return;
+    }
     // A failure here is not reported: the real scan re-reads the same file and
     // surfaces the error with its proper context.
     let _ = with_large_stack_resolver_pool(|| {
@@ -1669,7 +1675,7 @@ impl<'a> CallChecker<'a> {
             declined_fix_reasons: Vec::new(),
             text_as_data_ranges: Vec::new(),
             noqa: NoqaDirectives::from_source(source, tokens),
-            suppress_noqa: plan_fixes || !config.error_on_unused_noqa,
+            suppress_noqa: plan_fixes || !config.rule_enabled(Rule::Kw002),
             hover_group_frames: Vec::new(),
             hover_frame_index: FxHashMap::default(),
             hover_scope_stack: vec![HoverScope {

@@ -2241,3 +2241,115 @@ src = ["src"]
         assert_eq!(project.read("src/main.py"), source);
     }
 }
+
+#[test]
+fn explicit_rule_selection_controls_diagnostics_and_fixes() {
+    let source = r"from dataclasses import dataclass
+
+@dataclass
+class Page:
+    total: int
+
+def add(left, right):
+    return left + right
+
+Page(total=3)
+add(1, 2)
+";
+    let project = Project::new().write("main.py", source).write(
+        "pyproject.toml",
+        r#"[tool.strict_kwargs]
+select = ["KW004"]
+require_explicit_parameter_kinds = true
+"#,
+    );
+    let check = ["check", "--cache-dir", ".cache", "--output-format", "json"];
+    let result = project.run(&check);
+    assert_eq!(code(&result), 1, "{}", stderr(&result));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout).expect("JSON");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0]["code"], "KW004");
+    assert_eq!(project.run(&check).stdout, result.stdout);
+
+    let selected = project.run(&[
+        "check",
+        "--cache-dir",
+        ".cache",
+        "--output-format",
+        "json",
+        "--select",
+        "KW001,KW003",
+    ]);
+    assert_eq!(code(&selected), 1, "{}", stderr(&selected));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&selected.stdout).expect("JSON");
+    assert_eq!(findings.len(), 2);
+    assert_eq!(findings[0]["code"], "KW003");
+    assert_eq!(findings[1]["code"], "KW001");
+
+    let fixed = project.run(&["check", "--fix"]);
+    assert_eq!(code(&fixed), 1);
+    assert!(stdout(&fixed).contains("1 remaining"));
+    assert_eq!(project.read("main.py"), source);
+
+    let diff = project.run(&["check", "--diff", "--select", "KW001"]);
+    assert_eq!(code(&diff), 0, "{}", stderr(&diff));
+    assert!(stdout(&diff).contains("+add(left=1, right=2)"));
+    assert_eq!(project.read("main.py"), source);
+}
+
+#[test]
+fn unused_noqa_reports_only_directives_for_selected_rules() {
+    let project = Project::new()
+        .write(
+            "main.py",
+            r"from dataclasses import dataclass
+
+@dataclass
+class Page:  # noqa: KW004
+    total: int
+
+@dataclass(kw_only=True)
+class Valid:  # noqa: KW001, KW003, KW004
+    total: int
+",
+        )
+        .write(
+            "pyproject.toml",
+            r#"[tool.strict_kwargs]
+select = ["KW002", "KW004"]
+"#,
+        );
+    let result = project.run(&["check", "--output-format", "json"]);
+    assert_eq!(code(&result), 1, "{}", stderr(&result));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout).expect("JSON");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0]["code"], "KW002");
+    assert!(findings[0]["message"].as_str().unwrap().contains("KW004"));
+
+    let selected = project.run(&["check", "--select", "KW002"]);
+    assert_eq!(code(&selected), 0, "{}", stdout(&selected));
+    let selected = project.run(&["check", "--select", "KW004", "--select", "KW003"]);
+    assert_eq!(code(&selected), 0, "{}", stdout(&selected));
+}
+
+#[test]
+fn explicit_rule_selection_rejects_unknown_codes_and_accepts_an_empty_list() {
+    let project = Project::new()
+        .write(
+            "main.py",
+            "def add(left, right):\n    return left + right\nadd(1, 2)\n",
+        )
+        .write("pyproject.toml", "[tool.strict_kwargs]\nselect = []\n");
+    assert_eq!(code(&project.run(&["check"])), 0);
+    let cli = project.run(&["check", "--select", "KW999"]);
+    assert_eq!(code(&cli), 2);
+    assert!(stderr(&cli).contains("KW999"));
+
+    let invalid = Project::new().write("main.py", "").write(
+        "pyproject.toml",
+        "[tool.strict_kwargs]\nselect = [\"KW999\"]\n",
+    );
+    let config = invalid.run(&["check"]);
+    assert_eq!(code(&config), 2);
+    assert!(stderr(&config).contains("KW999"));
+}

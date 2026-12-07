@@ -10,7 +10,7 @@ use ruff_text_size::{Ranged, TextSize};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ast_util::{line_column_from_starts, line_starts};
-use crate::config::Config;
+use crate::config::{Config, Rule};
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::noqa::NoqaDirectives;
 
@@ -39,13 +39,13 @@ pub(super) fn check_definitions(
     };
     checker.visit_body(suite);
     if report_unused_noqa {
-        if config.require_explicit_parameter_kinds {
+        if config.rule_enabled(Rule::Kw003) {
             checker.report_unused_noqa(
                 Diagnostic::DEFINITION_CODE,
                 &DiagnosticKind::UnusedDefinitionNoqa,
             );
         }
-        if config.require_keyword_only_dataclasses {
+        if config.rule_enabled(Rule::Kw004) {
             checker.report_unused_noqa(
                 Diagnostic::DATACLASS_CODE,
                 &DiagnosticKind::UnusedDataclassNoqa,
@@ -229,7 +229,7 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::FunctionDef(function) => {
-                if self.config.require_explicit_parameter_kinds {
+                if self.config.rule_enabled(Rule::Kw003) {
                     self.check_function(function);
                 }
                 for decorator in &function.decorator_list {
@@ -265,7 +265,7 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
                 }
                 let dataclass = self
                     .config
-                    .require_keyword_only_dataclasses
+                    .rule_enabled(Rule::Kw004)
                     .then(|| self.class_header(class))
                     .flatten();
                 self.scopes.push(Scope {
@@ -306,7 +306,7 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
                     self.bind(local.as_str(), binding);
                 }
             }
-            Stmt::Assign(assign) if self.config.require_keyword_only_dataclasses => {
+            Stmt::Assign(assign) if self.config.rule_enabled(Rule::Kw004) => {
                 let binding = self.resolve_binding(&assign.value);
                 walk_stmt(self, stmt);
                 if binding.dataclass_alias() {
@@ -325,7 +325,7 @@ impl<'a> Visitor<'a> for DefinitionChecker<'a> {
         match expr {
             Expr::Lambda(lambda) => {
                 if let Some(parameters) = &lambda.parameters {
-                    if self.config.require_explicit_parameter_kinds {
+                    if self.config.rule_enabled(Rule::Kw003) {
                         self.check_parameters(lambda.start(), parameters, 0);
                     }
                     self.visit_parameters(parameters);
