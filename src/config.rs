@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use clap::ValueEnum as _;
 use semver::Version;
 use serde::Deserialize;
 
@@ -42,6 +43,52 @@ pub enum Rule {
     Kw003,
     /// Positional fields in generated dataclass initializers.
     Kw004,
+}
+
+/// The rules matched by a code, code prefix, or `ALL`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "String")]
+pub struct RuleSelector(Vec<Rule>);
+
+impl TryFrom<String> for RuleSelector {
+    type Error = String;
+
+    fn try_from(selector: String) -> Result<Self, Self::Error> {
+        let rules: Vec<_> = Rule::value_variants()
+            .iter()
+            .copied()
+            .filter(|rule| match selector.as_str() {
+                "ALL" => true,
+                "" => false,
+                prefix => rule
+                    .to_possible_value()
+                    .is_some_and(|value| value.get_name().starts_with(prefix)),
+            })
+            .collect();
+        if rules.is_empty() {
+            return Err(format!("unknown rule selector {selector:?}"));
+        }
+        Ok(Self(rules))
+    }
+}
+
+impl RuleSelector {
+    /// Resolve a list of selectors to the rules they enable.
+    #[must_use]
+    pub fn resolve(selectors: Vec<Self>) -> Vec<Rule> {
+        selectors
+            .into_iter()
+            .flat_map(|selector| selector.0)
+            .collect()
+    }
+}
+
+fn deserialize_selection<'de, D>(deserializer: D) -> Result<Option<Vec<Rule>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<Vec<RuleSelector>>::deserialize(deserializer)
+        .map(|selection| selection.map(RuleSelector::resolve))
 }
 
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -90,8 +137,8 @@ pub struct Config {
     /// were synthesized from class fields.
     #[serde(default)]
     pub fix_synthesized_constructors: bool,
-    /// Exact list of rules to enable, overriding the default and per-rule flags.
-    #[serde(default)]
+    /// Resolved list of rules to enable, overriding the default and per-rule flags.
+    #[serde(default, deserialize_with = "deserialize_selection")]
     pub select: Option<Vec<Rule>>,
     /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
     ///

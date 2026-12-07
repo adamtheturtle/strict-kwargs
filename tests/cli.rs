@@ -2333,7 +2333,44 @@ select = ["KW002", "KW004"]
 }
 
 #[test]
-fn explicit_rule_selection_rejects_unknown_codes_and_accepts_an_empty_list() {
+fn rule_prefix_and_all_select_every_matching_rule() {
+    let project = Project::new()
+        .write(
+            "main.py",
+            r"from dataclasses import dataclass
+
+@dataclass
+class Page:
+    total: int
+
+def add(left, right):
+    return left + right
+
+Page(total=3)  # noqa: KW001
+add(1, 2)
+",
+        )
+        .write(
+            "pyproject.toml",
+            "[tool.strict_kwargs]\nselect = [\"KW00\", \"KW004\"]\n",
+        );
+    let result = project.run(&["check", "--output-format", "json"]);
+    assert_eq!(code(&result), 1, "{}", stderr(&result));
+    let findings: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout).expect("JSON");
+    let mut codes: Vec<_> = findings
+        .iter()
+        .map(|finding| finding["code"].as_str().expect("rule code"))
+        .collect();
+    codes.sort_unstable();
+    assert_eq!(codes, ["KW001", "KW002", "KW003", "KW004"]);
+
+    let all = project.run(&["check", "--output-format", "json", "--select", "ALL"]);
+    assert_eq!(code(&all), 1, "{}", stderr(&all));
+    assert_eq!(all.stdout, result.stdout);
+}
+
+#[test]
+fn explicit_rule_selection_rejects_unmatched_selectors_and_accepts_an_empty_list() {
     let project = Project::new()
         .write(
             "main.py",
@@ -2341,15 +2378,17 @@ fn explicit_rule_selection_rejects_unknown_codes_and_accepts_an_empty_list() {
         )
         .write("pyproject.toml", "[tool.strict_kwargs]\nselect = []\n");
     assert_eq!(code(&project.run(&["check"])), 0);
-    let cli = project.run(&["check", "--select", "KW999"]);
-    assert_eq!(code(&cli), 2);
-    assert!(stderr(&cli).contains("KW999"));
+    for selector in ["KW999", "KW9", "KW*", ""] {
+        let cli = project.run(&["check", "--select", selector]);
+        assert_eq!(code(&cli), 2);
+        assert!(stderr(&cli).contains(&format!("unknown rule selector {selector:?}")));
 
-    let invalid = Project::new().write("main.py", "").write(
-        "pyproject.toml",
-        "[tool.strict_kwargs]\nselect = [\"KW999\"]\n",
-    );
-    let config = invalid.run(&["check"]);
-    assert_eq!(code(&config), 2);
-    assert!(stderr(&config).contains("KW999"));
+        let invalid = Project::new().write("main.py", "").write(
+            "pyproject.toml",
+            &format!("[tool.strict_kwargs]\nselect = [{selector:?}]\n"),
+        );
+        let config = invalid.run(&["check"]);
+        assert_eq!(code(&config), 2);
+        assert!(stderr(&config).contains(&format!("unknown rule selector {selector:?}")));
+    }
 }
