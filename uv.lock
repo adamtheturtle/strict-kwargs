@@ -622,7 +622,7 @@ wheels = [
 
 [[package]]
 name = "strict-kwargs"
-version = "2026.12.7.post1"
+version = "2026.12.7.post2"
 source = { editable = "." }
 
 [package.dev-dependencies]
