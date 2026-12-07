@@ -84,10 +84,13 @@ pub struct Config {
     /// Require ordinary parameters in project definitions to use `*` or `/`.
     #[serde(default)]
     pub require_explicit_parameter_kinds: bool,
-    /// Files and directories to check for KW003, relative to the project root.
+    /// Require generated dataclass initializer fields to be keyword-only.
+    #[serde(default)]
+    pub require_keyword_only_dataclasses: bool,
+    /// Files and directories to check for KW003 and KW004, relative to the project root.
     #[serde(default)]
     pub(super) definition_paths: Vec<PathBuf>,
-    /// Fully-qualified definitions exempt from the parameter-kind rule.
+    /// Fully-qualified definitions exempt from definition rules.
     #[serde(default)]
     pub(super) ignore_definitions: Vec<String>,
     /// Diagnostic output format for `strict-kwargs check`.

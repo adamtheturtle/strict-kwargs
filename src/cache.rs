@@ -470,13 +470,14 @@ const fn definition_diagnostic(
     diagnostic: &Diagnostic,
 ) -> Option<CachedDefinition<&DiagnosticKind>> {
     match &diagnostic.kind {
-        DiagnosticKind::AmbiguousParameters { .. } | DiagnosticKind::UnusedDefinitionNoqa => {
-            Some(CachedDefinition {
-                line: diagnostic.line,
-                column: diagnostic.column,
-                kind: &diagnostic.kind,
-            })
-        }
+        DiagnosticKind::AmbiguousParameters { .. }
+        | DiagnosticKind::UnusedDefinitionNoqa
+        | DiagnosticKind::PositionalDataclassFields { .. }
+        | DiagnosticKind::UnusedDataclassNoqa => Some(CachedDefinition {
+            line: diagnostic.line,
+            column: diagnostic.column,
+            kind: &diagnostic.kind,
+        }),
         DiagnosticKind::TooManyPositional { .. } | DiagnosticKind::UnusedNoqa => None,
     }
 }
@@ -562,7 +563,9 @@ impl<'a> BorrowedCachedDiagnostic<'a> {
             )),
             DiagnosticKind::UnusedNoqa
             | DiagnosticKind::AmbiguousParameters { .. }
-            | DiagnosticKind::UnusedDefinitionNoqa => None,
+            | DiagnosticKind::UnusedDefinitionNoqa
+            | DiagnosticKind::PositionalDataclassFields { .. }
+            | DiagnosticKind::UnusedDataclassNoqa => None,
         }
     }
 }
