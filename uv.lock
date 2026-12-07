@@ -617,7 +617,7 @@ wheels = [
 
 [[package]]
 name = "strict-kwargs"
-version = "2026.12.6"
+version = "2026.12.7"
 source = { editable = "." }
 
 [package.dev-dependencies]
