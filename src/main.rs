@@ -14,11 +14,12 @@ use std::io::{BufWriter, IsTerminal as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::builder::{StringValueParser, TypedValueParser as _};
 use clap::{Args as ClapArgs, Parser, Subcommand};
 use owo_colors::OwoColorize as _;
 use strict_kwargs::{
     check_paths, find_project_root, fix_paths_with_opt_ins, is_python_environment, unified_diff,
-    CheckError, Config, Diagnostic, FileFix, FixOptIns, OutputFormat, Rule,
+    CheckError, Config, Diagnostic, FileFix, FixOptIns, OutputFormat, RuleSelector,
 };
 
 const CACHE_DIR_ENV_VAR: &str = "STRICT_KWARGS_CACHE_DIR";
@@ -85,9 +86,13 @@ struct CheckArgs {
     #[arg(long, value_name = "PATH")]
     python: Option<PathBuf>,
 
-    /// Enable exactly these rule codes, overriding the configured selection.
-    #[arg(long, value_enum, value_delimiter = ',')]
-    select: Option<Vec<Rule>>,
+    /// Enable rule codes, prefixes, or ALL, overriding the configured selection.
+    #[arg(
+        long,
+        value_delimiter = ',',
+        value_parser = StringValueParser::new().try_map(RuleSelector::try_from)
+    )]
+    select: Option<Vec<RuleSelector>>,
 
     /// Require keyword-only or explicitly positional-only parameters (KW003).
     #[arg(long)]
@@ -220,7 +225,7 @@ fn run_check(args: CheckArgs) -> Result<ExitCode, CheckError> {
     config.error_on_unused_noqa |= args.error_on_unused_noqa;
     config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
     config.require_keyword_only_dataclasses |= args.require_keyword_only_dataclasses;
-    config.select = args.select.or(config.select);
+    config.select = args.select.map(RuleSelector::resolve).or(config.select);
     let config = config;
     let output_format = args.output_format.unwrap_or(config.output_format);
     let python_env = resolve_python_env(args.python)?;
@@ -492,7 +497,7 @@ fn run_check_fix(args: CheckArgs) -> Result<ExitCode, CheckError> {
     let mut config = Config::load(&project_root)?;
     config.require_explicit_parameter_kinds |= args.require_explicit_parameter_kinds;
     config.require_keyword_only_dataclasses |= args.require_keyword_only_dataclasses;
-    config.select = args.select.or(config.select);
+    config.select = args.select.map(RuleSelector::resolve).or(config.select);
     let fix_opt_ins = FixOptIns {
         synthesized_constructors: config.fix_synthesized_constructors
             || args_fix_opt_ins.synthesized_constructors,

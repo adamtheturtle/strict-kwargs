@@ -143,15 +143,19 @@ For example, `str(object=1)` is not idiomatic.
 
 ### Selecting rules
 
-Set `select` in `[tool.strict_kwargs]` to run exactly the listed rules.
+Set `select` in `[tool.strict_kwargs]` to enable rules by code, by code prefix, or with `ALL`.
 
 ```toml
 [tool.strict_kwargs]
 select = ["KW004"]
 ```
 
-To select rules for one invocation, pass `strict-kwargs check --select KW004`.
-The command-line selection replaces the configured selection and accepts comma-separated codes.
+A prefix such as `KW` or `KW00` enables every rule whose code starts with that prefix.
+Use `select = ["ALL"]` to enable every rule, including rules added in future versions.
+Each selector must match at least one rule.
+
+To select rules for one invocation, pass `strict-kwargs check --select KW004` or `strict-kwargs check --select ALL`.
+The command-line selection replaces the configured selection and accepts comma-separated selectors.
 Without a selection, `KW001` is enabled and the existing opt-ins control `KW002`, `KW003`, and `KW004`.
 When a selection is present, it takes precedence over those opt-ins.
 Select `KW002` alongside the rules whose unused `noqa` directives you want checked.
