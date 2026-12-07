@@ -141,6 +141,22 @@ This is useful especially for builtins which can look strange with keyword argum
 
 For example, `str(object=1)` is not idiomatic.
 
+### Selecting rules
+
+Set `select` in `[tool.strict_kwargs]` to run exactly the listed rules.
+
+```toml
+[tool.strict_kwargs]
+select = ["KW004"]
+```
+
+To select rules for one invocation, pass `strict-kwargs check --select KW004`.
+The command-line selection replaces the configured selection and accepts comma-separated codes.
+Without a selection, `KW001` is enabled and the existing opt-ins control `KW002`, `KW003`, and `KW004`.
+When a selection is present, it takes precedence over those opt-ins.
+Select `KW002` alongside the rules whose unused `noqa` directives you want checked.
+An empty configuration list disables all rules.
+
 ### Explicit parameter kinds (KW003)
 
 Enable `require_explicit_parameter_kinds = true` in `[tool.strict_kwargs]` or pass `strict-kwargs check --require-explicit-parameter-kinds`.

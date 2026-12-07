@@ -29,6 +29,21 @@ mod output_format {
 
 pub use output_format::OutputFormat;
 
+/// A diagnostic rule selectable via configuration or the command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize, clap::ValueEnum)]
+#[serde(rename_all = "UPPERCASE")]
+#[value(rename_all = "UPPER")]
+pub enum Rule {
+    /// Too many positional arguments at a call site.
+    Kw001,
+    /// Unused `noqa` directives for enabled rules.
+    Kw002,
+    /// Implicit positional-or-keyword parameters in function definitions.
+    Kw003,
+    /// Positional fields in generated dataclass initializers.
+    Kw004,
+}
+
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Resolved `[tool.strict_kwargs]` configuration.
@@ -75,6 +90,9 @@ pub struct Config {
     /// were synthesized from class fields.
     #[serde(default)]
     pub fix_synthesized_constructors: bool,
+    /// Exact list of rules to enable, overriding the default and per-rule flags.
+    #[serde(default)]
+    pub select: Option<Vec<Rule>>,
     /// Report a `KW002` error for unused strict-kwargs `# noqa` codes.
     ///
     /// This changes which diagnostics are found, so it takes part in cache
@@ -107,6 +125,18 @@ pub struct Config {
 }
 
 impl Config {
+    pub(super) fn rule_enabled(&self, rule: Rule) -> bool {
+        self.select.as_ref().map_or_else(
+            || match rule {
+                Rule::Kw001 => true,
+                Rule::Kw002 => self.error_on_unused_noqa,
+                Rule::Kw003 => self.require_explicit_parameter_kinds,
+                Rule::Kw004 => self.require_keyword_only_dataclasses,
+            },
+            |selected| selected.contains(&rule),
+        )
+    }
+
     /// Load configuration from `pyproject.toml` under `project_root`.
     ///
     /// A missing `pyproject.toml`, or one without a `[tool.strict_kwargs]`
