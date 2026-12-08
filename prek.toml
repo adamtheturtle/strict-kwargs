@@ -234,11 +234,11 @@ hooks = [
   {
     id = "fixit",
     name = "Check Python code with Fixit",
-    entry = "uv run --project .github/fixit --locked --isolated fixit lint example.py",
+    entry = "uv run --project .github/fixit --locked --isolated fixit lint example.py benches/fixtures/stdlib_closure/app.py",
     language = "python",
     pass_filenames = false,
     additional_dependencies = ["uv==0.13.10"],
     stages = ["pre-commit"],
-    files = { glob = ["example.py", "pyproject.toml", "prek.toml", ".github/fixit/**"] },
+    files = { glob = ["example.py", "pyproject.toml", "prek.toml", ".github/fixit/**", "benches/fixtures/stdlib_closure/app.py"] },
   },
 ]
