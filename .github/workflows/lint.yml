@@ -52,7 +52,7 @@ jobs:
     # `cargo fmt` and `cargo clippy`.
     strategy:
       matrix:
-        hook-stage: [pre-commit, pre-push]
+        group: [lint-pre-commit, lint-pre-push]
 
     runs-on: ubuntu-latest
 
@@ -74,12 +74,12 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Run prek hooks (${{ matrix.hook-stage }})
+      - name: Run prek hooks (${{ matrix.group }})
         uses: j178/prek-action@v3.1.2
         with:
           prek-version: 0.4.11
           extra-args: >-
-            --all-files --hook-stage ${{ matrix.hook-stage }}
+            --all-files --group ${{ matrix.group }}
             --verbose
 
   hawk:
