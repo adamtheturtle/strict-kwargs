@@ -80,7 +80,7 @@ def build() -> None:
     )
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class Record:
     name: str
     count: int
