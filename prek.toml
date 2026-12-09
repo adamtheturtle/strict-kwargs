@@ -12,7 +12,7 @@ default_install_hook_types = [
 repo = "meta"
 hooks = [
   {
-    id = "check-useless-excludes",
+    id = "check-useless-excludes", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   }
 ]
@@ -22,59 +22,59 @@ repo = "https://github.com/pre-commit/pre-commit-hooks"
 rev = "v6.0.0"
 hooks = [
   {
-    id = "check-added-large-files",
+    id = "check-added-large-files", groups = ["lint-pre-commit"],
     stages = ["pre-commit"],
     exclude = { glob = "tests/snapshots/**/*.snap" }
   },
   {
-    id = "check-case-conflict",
+    id = "check-case-conflict", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-executables-have-shebangs",
+    id = "check-executables-have-shebangs", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-shebang-scripts-are-executable",
+    id = "check-shebang-scripts-are-executable", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-merge-conflict",
+    id = "check-merge-conflict", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-symlinks",
+    id = "check-symlinks", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-vcs-permalinks",
+    id = "check-vcs-permalinks", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-json",
+    id = "check-json", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-toml",
+    id = "check-toml", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "check-yaml",
+    id = "check-yaml", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   },
   {
-    id = "end-of-file-fixer",
+    id = "end-of-file-fixer", groups = ["lint-pre-commit"],
     exclude = { glob = "fuzz/seeds/**" },
     stages = ["pre-commit"]
   },
   {
-    id = "mixed-line-ending",
+    id = "mixed-line-ending", groups = ["lint-pre-commit"],
     exclude = { glob = "fuzz/seeds/**" },
     stages = ["pre-commit"],
     args = ["--fix=lf"]
   },
   {
-    id = "trailing-whitespace",
+    id = "trailing-whitespace", groups = ["lint-pre-commit"],
     exclude = { glob = "fuzz/seeds/**" },
     stages = ["pre-commit"]
   }
@@ -85,7 +85,7 @@ repo = "https://github.com/crate-ci/typos"
 rev = "v1.49.0"
 hooks = [
   {
-    id = "typos",
+    id = "typos", groups = ["lint-pre-commit"],
     stages = ["pre-commit"],
     args = [
     ],
@@ -98,7 +98,7 @@ repo = "https://github.com/rhysd/actionlint"
 rev = "v1.7.12"
 hooks = [
   {
-    id = "actionlint",
+    id = "actionlint", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   }
 ]
@@ -108,7 +108,7 @@ repo = "https://github.com/woodruffw/zizmor-pre-commit"
 rev = "v1.29.0"
 hooks = [
   {
-    id = "zizmor",
+    id = "zizmor", groups = ["lint-pre-commit"],
     stages = ["pre-commit"]
   }
 ]
@@ -117,7 +117,7 @@ hooks = [
 repo = "local"
 hooks = [
   {
-    id = "uv-lock",
+    id = "uv-lock", groups = ["lint-pre-commit"],
     name = "uv lock",
     stages = ["pre-commit"],
     entry = "uv lock --check",
@@ -126,7 +126,7 @@ hooks = [
     pass_filenames = false
   },
   {
-    id = "pyroma",
+    id = "pyroma", groups = ["lint-pre-commit"],
     name = "pyroma",
     stages = ["pre-commit"],
     entry = "uv run --locked --only-group=dev -m pyroma --min 10 .",
@@ -135,7 +135,7 @@ hooks = [
     always_run = true
   },
   {
-    id = "cargo-fmt",
+    id = "cargo-fmt", groups = ["lint-pre-push"],
     name = "cargo fmt",
     stages = ["pre-push"],
     entry = "cargo fmt --all -- --check",
@@ -144,7 +144,7 @@ hooks = [
     pass_filenames = false
   },
   {
-    id = "cargo-clippy",
+    id = "cargo-clippy", groups = ["lint-pre-push"],
     name = "cargo clippy",
     stages = ["pre-push"],
     entry = "cargo clippy --locked --all-targets --all-features -- -D warnings",
@@ -153,7 +153,7 @@ hooks = [
     pass_filenames = false
   },
   {
-    id = "check-newsfragments",
+    id = "check-newsfragments", groups = ["lint-pre-commit"],
     name = "news fragments are assembled",
     stages = ["pre-commit"],
     entry = "scripts/check-newsfragments.sh",
@@ -162,7 +162,7 @@ hooks = [
     pass_filenames = false
   },
   {
-    id = "format-dedent",
+    id = "format-dedent", groups = ["lint-pre-commit"],
     name = "Format multiline strings with dedent",
     entry = "uv run --locked --isolated --python 3.14 --only-group format-dedent format-dedent --add-dedent --write --keyword-argument --line-length 88",
     language = "python",
@@ -173,7 +173,7 @@ hooks = [
     stages = ["pre-commit"],
   },
   {
-    id = "strict-kwargs",
+    id = "strict-kwargs", groups = ["lint-pre-commit"],
     name = "strict-kwargs",
     entry = "uvx strict-kwargs@2026.12.7.post4 check",
     language = "system",
@@ -183,7 +183,7 @@ hooks = [
     stages = ["pre-commit"]
   },
   {
-    id = "no-defaults",
+    id = "no-defaults", groups = ["lint-pre-commit"],
     name = "no-defaults",
     entry = "uvx no-defaults@1.0.1",
     language = "system",
@@ -192,7 +192,7 @@ hooks = [
     stages = ["pre-commit"]
   },
   {
-    id = "vale-sync",
+    id = "vale-sync", groups = ["lint-pre-commit"],
     name = "vale sync",
     entry = "uvx --with docutils vale@3.26.0.1 sync",
     language = "system",
@@ -201,7 +201,7 @@ hooks = [
     stages = ["pre-commit"]
   },
   {
-    id = "snapper",
+    id = "snapper", groups = ["lint-pre-commit"],
     name = "snapper",
     entry = "uv run --group=dev snapper --native --max-width 0 --in-place",
     language = "system",
@@ -214,7 +214,7 @@ hooks = [
     stages = ["pre-commit"]
   },
   {
-    id = "vale",
+    id = "vale", groups = ["lint-pre-commit"],
     name = "vale",
     entry = "uvx --with docutils vale@3.26.0.1",
     language = "system",
@@ -232,7 +232,7 @@ hooks = [
 repo = "local"
 hooks = [
   {
-    id = "fixit",
+    id = "fixit", groups = ["lint-pre-commit"],
     name = "Check Python code with Fixit",
     entry = "uv run --project .github/fixit --locked --isolated fixit lint",
     language = "python",
