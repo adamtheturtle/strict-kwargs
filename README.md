@@ -45,7 +45,7 @@ or:
 pip install strict-kwargs
 ```
 
-This is tested on Python 3.11+.
+This is tested on Python 3.13+.
 Building the Rust binary from source requires Rust 1.97 or newer.
 All builds embed the ty inference engine; no separate ty executable is required.
 

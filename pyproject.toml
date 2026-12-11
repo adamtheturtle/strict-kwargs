@@ -14,7 +14,7 @@ license-files = [ "LICENSE", "THIRD_PARTY_NOTICES.md", "third-party-licenses/*" 
 authors = [
     { name = "Adam Dangoor", email = "adamdangoor@gmail.com" },
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 # Python wheels embed the pinned inference engine.
 dependencies = []
 classifiers = [
@@ -24,8 +24,6 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
