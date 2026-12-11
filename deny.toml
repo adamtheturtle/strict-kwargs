@@ -26,6 +26,9 @@ exceptions = [
 multiple-versions = "deny"
 wildcards = "deny"
 skip = [
+    { crate = "walkdir@2.5.1", reason = "The pinned ty engine, ignore, and notify still require walkdir 2" },
+    { crate = "windows-link@0.101.0", reason = "Windows bindings for walkdir 3 require the 0.101 linker crate" },
+    { crate = "windows-sys@0.101.0", reason = "Walkdir 3 requires Windows bindings 0.101 while the pinned engine still uses 0.61" },
     { crate = "hashbrown@0.16.1", reason = "get-size2 uses 0.16 while indexmap uses 0.17" },
     { crate = "syn@2.0.117", reason = "get-size2 and benchmark macros use syn 2 while clap and serde use syn 3" },
     { crate = "attribute-derive@0.10.5", reason = "The native parser uses this older release while the pinned ty engine requires a newer incompatible release" },

@@ -29,6 +29,9 @@ multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
+    { crate = "walkdir@2.5.0", reason = "The pinned ty engine, ignore, and notify still require walkdir 2" },
+    { crate = "windows-link@0.101.0", reason = "Windows bindings for walkdir 3 require the 0.101 linker crate" },
+    { crate = "windows-sys@0.101.0", reason = "Walkdir 3 requires Windows bindings 0.101 while the pinned engine still uses 0.61" },
     { crate = "getrandom@0.2.17", reason = "Parser build dependencies use rand 0.8 while the fuzzing runtime build uses getrandom 0.4" },
     { crate = "hashbrown@0.16.1", reason = "get-size2 uses 0.16 while indexmap uses 0.17" },
     { crate = "syn@2.0.119", reason = "get-size2 macros use syn 2 while clap and serde use syn 3" },
