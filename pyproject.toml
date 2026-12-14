@@ -50,7 +50,8 @@ module-name = "strict_kwargs"
 # Write the same native Markdown file used by documentation and GitHub releases.
 directory = "newsfragments"
 filename = "changelog/{version}.md"
-title_format = "# {version} ({project_date})"
+template = ".github/towncrier.md.jinja"
+title_format = ""
 issue_format = "[#{issue}](https://github.com/adamtheturtle/strict-kwargs/issues/{issue})"
 single_file = false
 # Reject invalid fragment names instead of silently losing release entries.
