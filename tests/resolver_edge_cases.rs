@@ -3909,7 +3909,7 @@ fn generic_return_skips_omitted_defaulted_typevar_parameter() {
         r#"
 from typing import TypeVar
 T = TypeVar("T")
-def choose(first: T, second: T = None) -> T: ...  # type: ignore[assignment]
+def choose(first: T, second: T = None) -> T: ...  # mypy: ignore[assignment]
 def target(value: int) -> None: ...
 choose(target)(1)
 "#,
@@ -3928,7 +3928,7 @@ fn generic_return_declines_starred_defaulted_typevar_parameter() {
         r#"
 from typing import TypeVar
 T = TypeVar("T")
-def choose(first: T, second: T = None) -> T: ...  # type: ignore[assignment]
+def choose(first: T, second: T = None) -> T: ...  # mypy: ignore[assignment]
 def target(value: int) -> None: ...
 args = [target]
 choose(target, *args)(1)
@@ -4135,7 +4135,7 @@ T = TypeVar('T')
 class Box(Generic[T]):
     def get(self) -> T: ...
 def make() -> object: ...
-box: Box[Callable[[int], None]] = make()  # type: ignore[assignment]
+box: Box[Callable[[int], None]] = make()  # mypy: ignore[assignment]
 box.get()(1, 2)
 ",
     );
