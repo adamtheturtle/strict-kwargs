@@ -138,8 +138,10 @@ hooks = [
     priority = 95,
     name = "uv lock",
     stages = ["pre-commit"],
+    # Use uv lock directly so checking for drift cannot refresh the lockfile.
     entry = "uv lock --check",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     files = { glob = ["pyproject.toml", "uv.lock"] },
     pass_filenames = false
   },
@@ -148,8 +150,10 @@ hooks = [
     priority = 560,
     name = "pyroma",
     stages = ["pre-commit"],
+    # Pyroma checks package metadata without needing a Maturin build.
     entry = "uv run --locked --only-group=dev -m pyroma --min 10 .",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     pass_filenames = false,
     always_run = true
   },
@@ -187,6 +191,7 @@ hooks = [
     id = "format-dedent", groups = ["lint-pre-commit"],
     priority = 159,
     name = "Format multiline strings with dedent",
+    # Install only the formatter so this hook can run without building the project.
     entry = "uv run --locked --isolated --python 3.14 --only-group format-dedent format-dedent --add-dedent --write --keyword-argument --line-length 88",
     language = "python",
     additional_dependencies = ["uv==0.14.0"],
@@ -199,8 +204,10 @@ hooks = [
     id = "strict-kwargs", groups = ["lint-pre-commit"],
     priority = 510,
     name = "strict-kwargs",
+    # Lint with the released binary so this check does not need to build itself.
     entry = "uvx strict-kwargs@2026.12.7.post4 check",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     types = ["python"],
     exclude = { glob = ["benches/fixtures/**", "tests/**", "vendored/**"] },
     require_serial = true,
@@ -210,8 +217,10 @@ hooks = [
     id = "no-defaults", groups = ["lint-pre-commit"],
     priority = 510,
     name = "no-defaults",
+    # Use the released linter without building the Rust binary with Maturin.
     entry = "uvx no-defaults@1.0.1",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     types = ["python"],
     exclude = { glob = "vendored/typeshed/**" },
     stages = ["pre-commit"]
@@ -220,8 +229,10 @@ hooks = [
     id = "vale-sync", groups = ["lint-pre-commit"],
     priority = 225,
     name = "vale sync",
+    # Supply docutils for reStructuredText without building the Rust project.
     entry = "uvx --with docutils vale@3.26.0.1 sync",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     files = { glob = ["**/*.{rst,md}", ".vale.ini"] },
     pass_filenames = false,
     stages = ["pre-commit"]
@@ -231,7 +242,8 @@ hooks = [
     priority = 220,
     name = "snapper",
     entry = "uv run --group=dev snapper --native --max-width 0 --in-place",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     types_or = [
       "rst",
       "markdown"
@@ -244,8 +256,10 @@ hooks = [
     id = "vale", groups = ["lint-pre-commit"],
     priority = 500,
     name = "vale",
+    # Supply docutils for reStructuredText without building the Rust project.
     entry = "uvx --with docutils vale@3.26.0.1",
-    language = "system",
+    language = "python",
+    additional_dependencies = ["uv==0.14.0"],
     types_or = [
       "rst",
       "markdown"
@@ -263,6 +277,7 @@ hooks = [
     id = "fixit", groups = ["lint-pre-commit"],
     priority = 510,
     name = "Check Python code with Fixit",
+    # Fixit requires Click <8.2. Its own lockfile keeps that cap out of dev.
     entry = "uv run --project .github/fixit --locked --isolated fixit lint",
     language = "python",
     types_or = ["python", "pyi"],
