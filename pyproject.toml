@@ -38,7 +38,7 @@ urls.Changelog = "https://github.com/adamtheturtle/strict-kwargs/blob/main/CHANG
 format-dedent = ["format-dedent==0.2.0"]
 dev = [
     "pyroma==5.0.1",
-    "snapper-fmt==0.12.0",
+    "snapper-fmt==0.13.0",
 ]
 release = [ "check-wheel-contents==0.6.3", "towncrier==26.9.0" ]
 
